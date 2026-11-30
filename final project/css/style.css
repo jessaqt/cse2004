@@ -1,21 +1,3 @@
-:root {
-  --ink: #f2f7ee;
-  --ink-soft: rgba(248, 252, 245, 0.94);
-  --glass: rgba(236, 250, 244, 0.10);
-  --glass-hover: rgba(236, 250, 244, 0.18);
-  --glass-edge: rgba(236, 250, 244, 0.30);
-  --lotus: #f4a3bf;
-  --pond: #0a2c47;
-  box-sizing: border-box;
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-/* The scene is a night-blue pond in both themes, so text stays light; only the glass strength shifts. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --glass: rgba(236, 250, 244, 0.08); --glass-hover: rgba(236, 250, 244, 0.16); }
-}
-:root[data-theme="dark"] { --glass: rgba(236, 250, 244, 0.08); --glass-hover: rgba(236, 250, 244, 0.16); }
-
 html { scroll-padding-top: env(safe-area-inset-top, 0px); height: 100%; }
 *, *::before, *::after { box-sizing: border-box; }
 body {
@@ -57,6 +39,7 @@ main::before {
   box-shadow: 0 10px 40px rgba(2, 18, 32, .35), inset 0 1px 0 rgba(255, 255, 255, .18);
   transition: background .25s ease, transform .25s ease, border-color .25s ease;
 }
+.door { text-decoration: none; }
 .door:hover { background: var(--glass-hover); transform: translateY(-2px); border-color: rgba(244, 163, 191, .6); }
 .door:active { transform: translateY(0) scale(.99); }
 .door:focus-visible { outline: 2px solid var(--lotus); outline-offset: 3px; }
@@ -78,3 +61,11 @@ main::before {
   .door, .hint { transition: none; animation: none; }
   .hint { opacity: .85; }
 }
+
+/* leaving for Find Plants: text drifts down into the water and the scene dims to deep pond */
+body::after { content: ""; position: fixed; inset: 0; z-index: 5; background: var(--pond); opacity: 0; pointer-events: none; transition: opacity .55s ease; }
+body.leaving::after { opacity: 1; }
+body::after { animation: pondIn .7s ease backwards; }
+@keyframes pondIn { from { opacity: 1; } to { opacity: 0; } }
+main { transition: opacity .4s ease, transform .55s ease, filter .55s ease; }
+body.leaving main { opacity: 0; transform: translateY(14px) scale(.98); filter: blur(4px); }

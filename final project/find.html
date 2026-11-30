@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Find Plants – Rooted</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/find.css">
+<script>history.scrollRestoration = "manual"; // stops the browser from undoing an early "Start choosing" scroll</script>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-text">
+    <h1>Find plants that fit your space</h1>
+    <p>Search for a plant you love, match plants to your light and watering, or get surprised by one that grows wild where you live.</p>
+    <div class="cta">
+      <a class="primary" href="#modes">Start choosing</a>
+      <a class="ghost" href="index.html">Back to the pond</a>
+    </div>
+  </div>
+  <div class="hero-art">
+    <div class="glow" aria-hidden="true"></div>
+    <img src="assets/hero-plants.svg" alt="A snake plant, a golden pothos and a kentia palm in dark blue pots">
+    <svg class="leaders" viewBox="0 70 480 455" aria-hidden="true"></svg>
+    <!-- data-ax/ay: the point on a leaf (in hero-plants.svg units) that each label's line starts from -->
+    <button type="button" class="tag" style="left:84%;top:7%;--d:.9s" data-ax="353.6" data-ay="162.8" data-q="Kentia palm">Kentia palm</button>
+    <button type="button" class="tag" style="left:12%;top:22%;--d:1.08s" data-ax="93" data-ay="283.2" data-q="Snake plant">Snake plant</button>
+    <button type="button" class="tag" style="left:72%;top:88%;--d:1.26s" data-ax="204.2" data-ay="434" data-q="Golden pothos">Golden pothos</button>
+  </div>
+  <a class="scroll-cue" href="#modes" aria-label="Scroll to the plant finder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></a>
+</header>
+
+<main>
+  <h2 class="modes-title" id="modes">How do you want to find a plant?</h2>
+  <nav class="modes" aria-label="Ways to find a plant">
+    <a class="mode glass" href="#nameSearch">
+      <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="19" cy="19" r="11"/><path d="M27.5 27.5 38 38"/></svg>
+      <strong>Search by name</strong>
+      <span>Already know what you want? Look it up for care details.</span>
+    </a>
+    <a class="mode glass" href="#prefsMode">
+      <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 13h28M8 22h28M8 31h28"/><circle cx="15" cy="13" r="3.5" fill="var(--pond)"/><circle cx="28" cy="22" r="3.5" fill="var(--pond)"/><circle cx="19" cy="31" r="3.5" fill="var(--pond)"/></svg>
+      <strong>Pick by preferences</strong>
+      <span>Not sure what to get? Tell us about your space and we'll match plants.</span>
+    </a>
+    <a class="mode glass" href="#native">
+      <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 39s-12-11-12-20a12 12 0 0 1 24 0c0 9-12 20-12 20Z"/><path d="M22 24v-7"/><path d="M22 19c0-3 2-4.6 5-4.6 0 3-2 4.6-5 4.6Z"/></svg>
+      <strong>Surprise me!</strong>
+      <span>Get a random plant that's native to where you live.</span>
+    </a>
+  </nav>
+
+  <section id="nameSearch" class="mode-section">
+    <form id="nameForm" class="glass panel" role="search">
+      <div class="panel-head">
+        <h2>Search by name</h2>
+        <p>Type a common or scientific name, like "monstera" or "Ficus lyrata".</p>
+      </div>
+      <div class="row">
+        <input id="q" type="search" placeholder="Plant name" aria-label="Plant name" required>
+        <button type="submit" class="primary">Search</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="prefsMode" class="mode-section">
+  <form id="prefs" class="glass panel">
+    <div class="panel-head">
+      <h2>Your plant preferences</h2>
+      <p>No preference? Leave it blank.</p>
+    </div>
+    <fieldset>
+      <legend>Location</legend>
+      <div class="chips">
+        <label><input type="radio" name="place" value="indoor"><span>Indoor</span></label>
+        <label><input type="radio" name="place" value="outdoor"><span>Outdoor</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Light level</legend>
+      <div class="chips">
+        <label><input type="radio" name="sunlight" value="full_shade"><span>Low light</span></label>
+        <label><input type="radio" name="sunlight" value="part_shade"><span>Medium light</span></label>
+        <label><input type="radio" name="sunlight" value="sun-part_shade"><span>Bright light</span></label>
+        <label><input type="radio" name="sunlight" value="full_sun"><span>Full sun</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>How often do you want to water?</legend>
+      <div class="chips">
+        <label><input type="radio" name="watering" value="frequent"><span>A lot</span></label>
+        <label><input type="radio" name="watering" value="average"><span>Once a week</span></label>
+        <label><input type="radio" name="watering" value="minimum"><span>Hardly ever</span></label>
+      </div>
+    </fieldset>
+
+
+
+
+    <div class="row">
+      <label class="check"><input type="checkbox" name="petsafe" value="1"> Pet-safe only <small>(won't make a cat or dog sick if they chew it)</small></label>
+      <button type="submit" class="primary">Show plants</button>
+    </div>
+  </form>
+
+  <p id="status" class="status" aria-live="polite"></p>
+  <section id="results" class="grid" aria-label="Plant suggestions"></section>
+  <button id="more" class="ghost more" type="button" hidden>Load more</button>
+  </section>
+
+  <section id="native" class="glass panel native" aria-labelledby="nativeTitle">
+    <div class="panel-head">
+      <h2 id="nativeTitle">Surprise me with a native plant</h2>
+      <p>Tell us where you are and we'll pull a random plant that grows wild near you, from real sightings on iNaturalist.
+        Native plants are adapted to your weather, so they're easier to keep alive outdoors.</p>
+    </div>
+    <div class="loc">
+      <button type="button" id="useLoc" class="primary">Use my location</button>
+      <span class="or">or</span>
+      <input id="city" type="text" placeholder="Type a city" autocomplete="address-level2" aria-label="City">
+      <button type="button" id="findCity" class="ghost">Look up</button>
+    </div>
+    <p id="zone" class="note" aria-live="polite"></p>
+    <div id="pick" class="pick" hidden>
+      <div class="pick-img"></div>
+      <div class="pick-txt">
+        <p class="spin" aria-live="polite"></p>
+        <h3></h3><i></i>
+        <p class="seen"></p>
+        <p class="blurb"></p>
+        <div class="cta">
+          <button type="button" id="again" class="primary">Another plant</button>
+          <button type="button" id="careInfo" class="ghost">Care info</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="detail" class="glass">
+  <div class="close-wrap"><button class="close" type="button" aria-label="Close">×</button></div>
+  <div id="detailBody"></div>
+</dialog>
+
+<script type="module" src="js/find.js"></script>
+</body>
+</html>
