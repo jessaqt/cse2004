@@ -40,19 +40,16 @@
       <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="19" cy="19" r="11"/><path d="M27.5 27.5 38 38"/></svg>
       <strong>Search by name</strong>
       <span>Already know what you want? Look it up for care details.</span>
-      <em>Search →</em>
     </a>
     <a class="mode glass" href="#prefsMode">
       <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 13h28M8 22h28M8 31h28"/><circle cx="15" cy="13" r="3.5" fill="var(--pond)"/><circle cx="28" cy="22" r="3.5" fill="var(--pond)"/><circle cx="19" cy="31" r="3.5" fill="var(--pond)"/></svg>
       <strong>Pick by preferences</strong>
       <span>Not sure what to get? Tell us about your space and we'll match plants.</span>
-      <em>Start matching →</em>
     </a>
     <a class="mode glass" href="#native">
       <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 39s-12-11-12-20a12 12 0 0 1 24 0c0 9-12 20-12 20Z"/><path d="M22 24v-7"/><path d="M22 19c0-3 2-4.6 5-4.6 0 3-2 4.6-5 4.6Z"/></svg>
       <strong>Surprise me!</strong>
       <span>Get a random plant that's native to where you live.</span>
-      <em>Surprise me →</em>
     </a>
   </nav>
 
@@ -102,10 +99,8 @@
       </div>
     </fieldset>
 
-
-
-
     <div class="row">
+      <label class="check"><input type="checkbox" name="petsafe" value="1"> Non-toxic only <small>(skips plants marked poisonous to pets or people)</small></label>
       <button type="submit" class="primary">Show plants</button>
     </div>
   </form>
@@ -118,8 +113,7 @@
   <section id="native" class="glass panel native" aria-labelledby="nativeTitle">
     <div class="panel-head">
       <h2 id="nativeTitle">Surprise me with a native plant</h2>
-      <p>Tell us where you are and we'll pull a random plant that grows wild near you, from real sightings on iNaturalist.
-        Native plants are adapted to your weather, so they're easier to keep alive outdoors.</p>
+      <p>Get a random plant that grows wild near you. Native plants suit your weather, so they're easier to keep alive outdoors.</p>
     </div>
     <div class="loc">
       <button type="button" id="useLoc" class="primary">Use my location</button>

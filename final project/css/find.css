@@ -206,7 +206,17 @@ html { scroll-behavior: smooth; }
 [hidden] { display: none !important; }
 
 /* the plant popup needs to be easy to read, so it is almost solid instead of see-through glass */
-/* frosted popup: strong blur plus a dark tint so the text stays easy to read */
-dialog.glass { background: rgba(9, 38, 62, .74); -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3); }
-dialog::backdrop { background: rgba(1, 14, 26, .55); }
-#detailBody .inner { text-shadow: 0 1px 2px rgba(1, 14, 26, .35); }
+/* frosted look without a live blur: a live blur gets recalculated on every scroll, which lags on
+   computers without graphics acceleration. A tinted glass colour, a soft sheen and a light edge look
+   almost the same and scroll smoothly. */
+dialog.glass {
+  background:
+    linear-gradient(160deg, rgba(236, 250, 244, .10), rgba(236, 250, 244, 0) 40%),
+    rgba(16, 52, 78, .93);
+  border-color: rgba(236, 250, 244, .28);
+  box-shadow: 0 24px 80px rgba(1, 14, 26, .6), inset 0 1px 0 rgba(255, 255, 255, .22);
+  overscroll-behavior: contain;
+}
+dialog::backdrop { background: rgba(1, 14, 26, .68); -webkit-backdrop-filter: none; backdrop-filter: none; }
+#detailBody .loading { color: var(--ink-soft); }
+.tips-btn { border-radius: 999px; padding: 11px 20px; }

@@ -24,21 +24,57 @@ const list = v => (Array.isArray(v) ? v : v ? [v] : []).map(clean).filter(Boolea
 const careOf = d => { const c = clean(d?.care_level)?.toLowerCase(); return c === 'moderate' ? 'medium' : c; };
 function setStatus(msg, warn = false) { statusEl.textContent = msg; statusEl.classList.toggle('warn', warn); }
 
-// fetch JSON, remembering Perenual answers in localStorage so repeat searches don't use up the daily limit
-const CACHE_HOURS = 20;  // Perenual photo links expire after 24 hours, so don't reuse saved answers longer than this
+/* ---------- saving answers so we don't use up Perenual's 100 requests a day ---------- */
+// Plant info doesn't change, so saved answers are reused for 30 days. Only Perenual's photo links
+// expire (after 24 hours); after 20 hours we drop those and the page borrows iNaturalist's photo instead.
+const KEEP_DAYS = 30, PHOTO_HOURS = 20;
+const dropPhotos = data => {
+  (Array.isArray(data?.data) ? data.data : [data]).forEach(p => { if (p && 'default_image' in p) p.default_image = null; });
+  return data;
+};
+function readSaved(ck) {
+  try {
+    const hit = JSON.parse(localStorage.getItem(ck));
+    if (!hit?.t) return null;
+    const age = Date.now() - hit.t;
+    if (age > KEEP_DAYS * 864e5) return null;
+    return age > PHOTO_HOURS * 3600e3 ? dropPhotos(hit.data) : hit.data;
+  } catch { return null; }  // storage blocked or an old format
+}
+function save(ck, data) {
+  const value = JSON.stringify({ t: Date.now(), data });
+  try { localStorage.setItem(ck, value); }
+  catch {  // storage full: forget the oldest third of our saved answers and try once more
+    try {
+      const ours = Object.keys(localStorage).filter(k => k.startsWith('rooted:'))
+        .map(k => [k, JSON.parse(localStorage.getItem(k))?.t || 0]).sort((x, y) => x[1] - y[1]);
+      ours.slice(0, Math.ceil(ours.length / 3)).forEach(([k]) => localStorage.removeItem(k));
+      localStorage.setItem(ck, value);
+    } catch { /* give up quietly; the page still works without saving */ }
+  }
+}
+// running count of real Perenual requests today, shown in the browser console (for keeping an eye on the limit)
+function countPerenualRequest() {
+  try {
+    const today = new Date().toDateString(), c = JSON.parse(localStorage.getItem('rooted-count') || '{}');
+    const n = c.day === today ? c.n + 1 : 1;
+    localStorage.setItem('rooted-count', JSON.stringify({ day: today, n }));
+    console.info(`Perenual requests today: ${n} of 100`);
+  } catch { /* storage blocked */ }
+}
 async function getJSON(url, cacheId) {
   const ck = cacheId && 'rooted:' + cacheId;
-  try {
-    const hit = ck && JSON.parse(localStorage.getItem(ck));
-    if (hit?.t && Date.now() - hit.t < CACHE_HOURS * 3600e3) return hit.data;
-  } catch { /* storage blocked or old format */ }
+  const saved = ck && readSaved(ck);
+  if (saved) return saved;
+  if (url.startsWith(API)) countPerenualRequest();
   const res = await fetch(url);
   if (res.status === 429) throw new Error('quota');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
-  try { if (ck) localStorage.setItem(ck, JSON.stringify({ t: Date.now(), data })); } catch { /* storage full or blocked */ }
+  if (ck) save(ck, data);
   return data;
 }
+const isSaved = cacheId => !!readSaved('rooted:' + cacheId);
 function perenual(path, params = {}) {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
   const id = `${path}?${qs}`;  // cache id leaves the key out
@@ -55,7 +91,7 @@ async function search(params) {
     (!q || [p.common_name, ...p.scientific_name, ...p.other_name].join(' ').toLowerCase().includes(q)) &&
     (!params.sunlight || p._sun.includes(params.sunlight)) &&
     (!params.watering || p.watering.toLowerCase() === params.watering) &&
-    (!params.indoor || p.indoor) &&
+    (!params.indoor || (params.indoor === 'false' ? !p.indoor : p.indoor)) &&
     (!params.cycle || p.cycle.toLowerCase() === params.cycle) &&
     (params.poisonous !== 0 || !p.poisonous_to_pets) &&
     (!params.hardiness || (params.hardiness >= +p.hardiness.min && params.hardiness <= +p.hardiness.max)));
@@ -146,20 +182,43 @@ function card(p) {
     <div class="txt"><h3>${esc(name)}</h3><i>${esc(list(p.scientific_name)[0])}</i>
     ${tags.length ? `<div class="tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}</div>`;
   if (!img) fillPhoto(b.querySelector('.noimg'), list(p.scientific_name)[0] || p.common_name);
-  b.addEventListener('click', () => openPlant(p.id));
+  b.addEventListener('click', () => openPlant(p.id, { name, sci: list(p.scientific_name)[0], photo: b.querySelector('img')?.src }));
   return b;
+}
+
+// Non-toxic filter. Perenual's "poisonous=1" works, but "poisonous=0" is ignored (it returns everything),
+// so we ask for the poisonous plants that match the same choices and leave those out of the results.
+const toxicLists = new Map();
+function toxicIds(choices) {
+  const key = JSON.stringify(choices);
+  if (!toxicLists.has(key)) toxicLists.set(key, (async () => {
+    const ids = new Set();
+    for (let page = 1, last = 1; page <= Math.min(last, 5); page++) {  // at most 5 pages (150 plants)
+      const r = await search({ ...choices, poisonous: 1, page });
+      (r.data || []).forEach(p => ids.add(p.id));
+      last = r.last_page || 1;
+    }
+    return ids;
+  })());
+  return toxicLists.get(key);
+}
+async function fetchPage(choices, page) {
+  const { poisonous, ...rest } = choices;
+  if (demo || poisonous !== 0) return search({ ...choices, page });  // the sample data filters this itself
+  const [res, toxic] = await Promise.all([search({ ...rest, page }), toxicIds(rest)]);
+  return { ...res, data: (res.data || []).filter(p => !toxic.has(p.id)) };
 }
 
 // one shared results list; it moves under whichever search you used (name or preferences)
 let query = {}, relaxed = [], activeBtn = null;
 // If nothing matches every choice, drop the least important one and try again, in this order.
-// "Safe for pets" is never dropped.
-const RELAX_ORDER = [['watering', 'watering'], ['sunlight', 'sunlight'], ['hardiness', 'your growing zone'], ['indoor', 'indoor only']];
+// "Non-toxic only" is never dropped.
+const RELAX_ORDER = [['watering', 'watering'], ['sunlight', 'sunlight'], ['hardiness', 'your growing zone'], ['indoor', 'indoor/outdoor']];
 async function load() {
   activeBtn.disabled = more.disabled = true;
   setStatus('Looking for plants…');
   try {
-    let res = await search({ ...query, page });
+    let res = await fetchPage(query, page);
     // closest match: on a new search with no results, loosen one choice at a time (each try is one request)
     while (page === 1 && !res.data?.length) {
       const next = RELAX_ORDER.find(([k]) => query[k]);
@@ -167,7 +226,7 @@ async function load() {
       query = { ...query, [next[0]]: '' };
       relaxed.push(next[1]);
       setStatus(`No exact matches, loosening ${next[1]}…`);
-      res = await search({ ...query, page });
+      res = await fetchPage(query, page);
     }
     (res.data || []).forEach(p => results.append(card(p)));
     more.hidden = page >= (res.last_page || 1);
@@ -195,7 +254,7 @@ form.addEventListener('submit', e => {
     sunlight: prefs.sunlight,
     watering: prefs.watering,
     poisonous: prefs.petsafe ? 0 : '',
-    indoor: prefs.place === 'indoor' ? 1 : '',
+    indoor: prefs.place === 'indoor' ? 1 : prefs.place === 'outdoor' ? 'false' : '', // Perenual ignores indoor=0 but honours indoor=false
     hardiness: prefs.place !== 'indoor' && zone ? zone : '',
   });
 });
@@ -207,35 +266,59 @@ $('#nameForm').addEventListener('submit', e => {
 more.addEventListener('click', () => { page++; load(); });
 
 /* ---------- plant detail ---------- */
-async function openPlant(id) {
-  detailBody.innerHTML = '<div class="inner"><p>Loading…</p></div>';
+// Opens instantly with what the card already knows (name + photo), then fills in details,
+// then adds care tips when they arrive, so nothing waits on the slowest request.
+let openToken = 0;
+async function openPlant(id, known = {}) {
+  const token = ++openToken;  // if another plant is opened meanwhile, ignore this one's late answers
+  const header = (name, sci, photo) => `${photo ? `<img src="${esc(photo)}" alt="">` : '<div class="photo-slot"></div>'}
+    <div class="inner"><h2>${esc(name || '')}</h2><p class="sci">${esc(sci || '')}</p><div class="more-info"><p class="loading">Loading details…</p></div></div>`;
+  detailBody.innerHTML = header(known.name, known.sci, known.photo);
   dialog.showModal();
+  dialog.scrollTop = 0;
   try {
-    const [d, guide] = await Promise.all([details(id), careGuide(id).catch(() => [])]);
-    const img = clean(d.default_image?.regular_url || d.default_image?.medium_url);
+    const d = await details(id);
+    if (token !== openToken) return;
+    const name = d.common_name + (clean(d.cultivar) ? ` ‘${d.cultivar}’` : '');
+    const sci = list(d.scientific_name).join(', ');
+    if (!known.name) detailBody.innerHTML = header(name, sci, clean(d.default_image?.medium_url));
     const yes = v => v ? 'Yes' : 'No';
     const facts = [
-      ['Cycle', clean(d.cycle)], ['Watering', clean(d.watering)], ['Sun', list(d.sunlight).join(', ')],
+      ['Cycle', clean(d.cycle)], ['Watering', waterWords(clean(d.watering))], ['Light', list(d.sunlight).map(lightWords).join(', ')],
       ['Care level', careOf(d)], ['Growth rate', clean(d.growth_rate)],
       ['Hardiness zone', d.hardiness?.min && (d.hardiness.min === d.hardiness.max ? d.hardiness.min : `${d.hardiness.min}–${d.hardiness.max}`)],
       ['Indoor', d.indoor != null && yes(d.indoor)], ['Safe for pets', d.poisonous_to_pets != null && yes(!d.poisonous_to_pets)],
       ['Soil', list(d.soil).join(', ')], ['Flowers', d.flowers != null && yes(d.flowers)],
     ].filter(([, v]) => v);
     const aka = list(d.other_name);
-    detailBody.innerHTML = `${img ? `<img src="${esc(img)}" alt="">` : '<div class="photo-slot"></div>'}
-      <div class="inner">
-        <h2>${esc(d.common_name + (clean(d.cultivar) ? ` ‘${d.cultivar}’` : ''))}</h2>
-        <p class="sci">${esc(list(d.scientific_name).join(', '))}</p>
-        ${aka.length ? `<p class="aka">Also known as ${esc(aka.join(', '))}</p>` : ''}
-        ${clean(d.description) ? `<p>${esc(d.description)}</p>` : ''}
-        <dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-        ${guide.map(s => `<h3>${esc(s.type)}</h3><p>${esc(s.description)}</p>`).join('')}
-      </div>`;
-    const slot = detailBody.querySelector('.photo-slot');  // no Perenual photo: try iNaturalist
+    detailBody.querySelector('.more-info').innerHTML = `
+      ${aka.length ? `<p class="aka">Also known as ${esc(aka.join(', '))}</p>` : ''}
+      ${clean(d.description) ? `<p>${esc(d.description)}</p>` : ''}
+      <dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <div class="guide"></div>`;
+    const slot = detailBody.querySelector('.photo-slot');  // no photo yet: try iNaturalist
     if (slot) fillPhoto(slot, list(d.scientific_name)[0] || d.common_name);
+    // care tips cost a second Perenual request, so load them only when asked (or straight away if already saved)
+    const guideBox = detailBody.querySelector('.guide');
+    const showTips = () => {
+      guideBox.innerHTML = '<p class="loading">Loading care tips…</p>';
+      careGuide(id).then(guide => {
+        if (token !== openToken) return;
+        guideBox.innerHTML = guide.length ? guide.map(g => `<h3>${esc(g.type)}</h3><p>${esc(g.description)}</p>`).join('')
+          : '<p class="loading">No extra care tips for this plant.</p>';
+      }).catch(err => {
+        if (token === openToken) guideBox.innerHTML = `<p class="loading">${err.message === 'quota' ? "Perenual's daily limit is used up; try again tomorrow." : "Couldn't load care tips."}</p>`;
+      });
+    };
+    if (demo || isSaved(`/species-care-guide-list?species_id=${id}`)) showTips();
+    else {
+      guideBox.innerHTML = '<button type="button" class="ghost tips-btn">Show care tips</button>';
+      guideBox.querySelector('button').addEventListener('click', showTips);
+    }
   } catch (err) {
-    detailBody.innerHTML = `<div class="inner"><p>${err.message === 'quota'
-      ? "Perenual's daily limit is used up. Try this plant again tomorrow." : "Couldn't load this plant. Try again."}</p></div>`;
+    if (token !== openToken) return;
+    detailBody.querySelector('.more-info').innerHTML = `<p>${err.message === 'quota'
+      ? "Perenual's daily limit is used up. Try this plant again tomorrow." : "Couldn't load this plant's details. Try again."}</p>`;
   }
 }
 dialog.querySelector('.close').addEventListener('click', () => dialog.close());
