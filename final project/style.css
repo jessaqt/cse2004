@@ -1,0 +1,80 @@
+:root {
+  --ink: #f2f7ee;
+  --ink-soft: rgba(248, 252, 245, 0.94);
+  --glass: rgba(236, 250, 244, 0.10);
+  --glass-hover: rgba(236, 250, 244, 0.18);
+  --glass-edge: rgba(236, 250, 244, 0.30);
+  --lotus: #f4a3bf;
+  --pond: #0a2c47;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+/* The scene is a night-blue pond in both themes, so text stays light; only the glass strength shifts. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --glass: rgba(236, 250, 244, 0.08); --glass-hover: rgba(236, 250, 244, 0.16); }
+}
+:root[data-theme="dark"] { --glass: rgba(236, 250, 244, 0.08); --glass-hover: rgba(236, 250, 244, 0.16); }
+
+html { scroll-padding-top: env(safe-area-inset-top, 0px); height: 100%; }
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: var(--pond); color: var(--ink);
+  font-family: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
+}
+canvas#pond { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+main {
+  position: relative; z-index: 2; height: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: clamp(22px, 4vh, 44px); padding: 24px 20px; text-align: center;
+  pointer-events: none;
+}
+/* soft dark pool of shade behind the hero text so it reads against any part of the pond */
+main::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 58% 46% at 50% 46%, rgba(1, 14, 26, .72) 0%, rgba(1, 14, 26, .5) 45%, rgba(1, 14, 26, 0) 100%);
+}
+.brand h1 {
+  margin: 0; font-family: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+  font-weight: 400; font-size: clamp(64px, 13vw, 148px); line-height: .9; letter-spacing: .01em;
+  color: #fff; text-shadow: 0 2px 6px rgba(1, 14, 26, .6), 0 4px 44px rgba(1, 14, 26, .9);
+}
+.brand p {
+  margin: 16px auto 0; max-width: 30ch; font-size: clamp(17px, 2.2vw, 21px); line-height: 1.5; font-weight: 500;
+  color: #fff; text-shadow: 0 1px 4px rgba(1, 14, 26, .85), 0 2px 22px rgba(1, 14, 26, .9);
+}
+
+.doors { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; }
+.door {
+  pointer-events: auto; cursor: pointer; font: inherit; color: var(--ink); text-align: left;
+  width: min(300px, 86vw); display: grid; grid-template-columns: 44px 1fr; column-gap: 14px; align-items: center;
+  padding: 18px 20px; border-radius: 22px; border: 1px solid var(--glass-edge);
+  background: var(--glass); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: 0 10px 40px rgba(2, 18, 32, .35), inset 0 1px 0 rgba(255, 255, 255, .18);
+  transition: background .25s ease, transform .25s ease, border-color .25s ease;
+}
+.door:hover { background: var(--glass-hover); transform: translateY(-2px); border-color: rgba(244, 163, 191, .6); }
+.door:active { transform: translateY(0) scale(.99); }
+.door:focus-visible { outline: 2px solid var(--lotus); outline-offset: 3px; }
+.door svg { width: 44px; height: 44px; color: var(--lotus); }
+.door strong { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 500; font-size: 28px; line-height: 1.05; }
+.door span { font-size: 14px; line-height: 1.4; color: var(--ink-soft); margin-top: 3px; }
+
+.hint {
+  position: fixed; left: 0; right: 0; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 2;
+  text-align: center; font-size: 14px; letter-spacing: .04em; color: var(--ink-soft);
+  text-shadow: 0 1px 12px rgba(2, 20, 34, .9); pointer-events: none; transition: opacity 1.2s ease;
+  animation: hintIn 2s ease 1.2s both;
+}
+.hint.gone { opacity: 0 !important; animation: none; }
+@keyframes hintIn { from { opacity: 0 } to { opacity: .85 } }
+
+
+@media (prefers-reduced-motion: reduce) {
+  .door, .hint { transition: none; animation: none; }
+  .hint { opacity: .85; }
+}

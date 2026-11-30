@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rooted – find plants that fit your space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="pond" role="img" aria-label="An animated overhead koi pond with lily pads, lotus flowers and swimming koi. Click or move the cursor to make ripples."></canvas>
+
+<main>
+  <div class="brand">
+    <h1>Rooted</h1>
+    <p>Find the plants that fit your space, then keep them thriving.</p>
+  </div>
+  <nav class="doors" aria-label="Main">
+    <button class="door" type="button" data-dest="Find Plants">
+      <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="19" cy="19" r="11"/><path d="M27.5 27.5 38 38"/><path d="M19 24.5v-9"/><path d="M19 19c0-3 2-4.6 5-4.6 0 3-2 4.6-5 4.6Z"/><path d="M19 21.5c0-2.4-1.7-3.8-4.4-3.8 0 2.4 1.7 3.8 4.4 3.8Z"/>
+      </svg>
+      <strong>Find Plants</strong>
+    </button>
+    <button class="door" type="button" data-dest="My Garden">
+      <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M22 39V22"/><path d="M22 24c0-6.5-4.5-10.5-11.5-10.5 0 6.5 4.5 10.5 11.5 10.5Z"/><path d="M22 20c0-7 4.5-11 11.5-11 0 7-4.5 11-11.5 11Z"/><path d="M14 39h16"/>
+      </svg>
+      <strong>My Garden</strong>
+    </button>
+  </nav>
+</main>
+
+<div class="hint" id="hint">Touch the water</div>
+
+<script src="script.js"></script>
+</body>
+</html>
