@@ -10,7 +10,6 @@
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
-/* The scene is a night-blue pond in both themes, so text stays light; only the glass strength shifts. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { --glass: rgba(236, 250, 244, 0.08); --glass-hover: rgba(236, 250, 244, 0.16); }
 }

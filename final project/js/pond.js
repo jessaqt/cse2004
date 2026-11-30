@@ -5,6 +5,7 @@
   const out = document.getElementById('pond');
   const scene = document.createElement('canvas'); const sc = scene.getContext('2d');
   const bed = document.createElement('canvas'); const bc = bed.getContext('2d');
+  const top = document.createElement('canvas'); const tc = top.getContext('2d'); // pads + lotus, kept out of the ripple distortion
   let W = 0, H = 0, PW = 0, PH = 0, S = 1, T = 0;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -12,7 +13,7 @@
   function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
   /* ---------- WebGL ripple pass ---------- */
-  let gl = null, prog, tex, uni = {};
+  let gl = null, prog, tex, padTex, uni = {};
   const MAXR = 24;
   const forceFlat = new URLSearchParams(location.search).has('flat'); // add ?flat to the URL to preview the 2D fallback
   for (const kind of forceFlat ? [] : ['webgl', 'experimental-webgl']) {
@@ -31,55 +32,55 @@ precision mediump float;
 #endif
 varying vec2 v;
 uniform sampler2D tex;
+uniform sampler2D padTex;
 uniform vec2 css;
 uniform float time;
 uniform float un;
 uniform vec4 rp[${MAXR}];
-float height(vec2 p){
-  float h = 0.0;
+void main(){
+  vec2 p = vec2(v.x * css.x, (1.0 - v.y) * css.y);
+  // ripples drawn as little waves: a bright crest with a soft shadowed trough just inside it,
+  // and the pond floor bends under each one so it reads as moving water
+  // big, soft rings that bend the water, with a soft highlight where the light catches the crest
+  vec2 bend = vec2(0.0), slope = vec2(0.0);
+  float spark = 0.0;
+  vec2 Ld = normalize(vec2(-0.6, -0.8));                    // light from the top-left
   for (int i = 0; i < ${MAXR}; i++) {
     if (float(i) >= un) break;
     vec4 r = rp[i];
-    vec2 dv = p - r.xy + vec2(0.001);
+    float age = r.z;
+    float fade = min(1.0, r.w * 1.3) * exp(-age * 0.45) * smoothstep(0.0, 0.5, age);   // eases in, so no dark dent at the start
+    if (fade < 0.004) continue;
+    vec2 dv = p - r.xy;
+    float dist = length(dv) + 0.001;
+    vec2 dir = dv / dist;
     float ang = atan(dv.y, dv.x);
-    float len = length(dv);
-    float calm = smoothstep(0.0, 90.0, len);
-    float d = len + calm * (3.0 * sin(ang * 3.0 + r.z * 0.5 + r.x) + 2.0 * sin(ang * 5.0 - r.z * 0.3 - r.y * 0.1));
-    float x = r.z * 115.0 - d;
-    if (x > -90.0) {
-      float env = exp(-max(x, 0.0) / 85.0) * smoothstep(-90.0, 30.0, x);
-      float wv = sin(x * 0.07) + 0.12 * sin(x * 0.13 + 1.0);
-      h += wv * env * calm * smoothstep(0.0, 0.3, r.z) * r.w * exp(-r.z * 0.9) / (1.0 + d * 0.011);
-    }
+    float R = 30.0 + age * 110.0;
+    float ws = min(1.0, R / 200.0);
+    float len = dist + ws * (2.5 * sin(ang * 3.0 + r.x * 0.1) + 2.0 * sin(ang * 5.0 - r.y * 0.1));
+    float xr = len - R;
+    float s = 8.0 + R * 0.05;                                 // swell width
+    float g = exp(-xr * xr / (s * s));
+    vec2 sl = dir * (-2.0 * xr / s) * g * fade;              // slope of a raised crest (no inner trough)
+    slope += sl;
+    bend += sl * 45.0;
+    // one smooth highlight along the side of the ring facing the light (no separate flecks)
+    float facing = smoothstep(0.0, 0.9, dot(dir, Ld));
+    float xs = xr - s * 0.3;
+    float onCrest = exp(-xs * xs / (s * s * 0.12));
+    spark += onCrest * facing * facing * fade;
   }
-  h += 0.05 * sin(p.x * 0.045 + time * 0.9 + sin(p.y * 0.03 + time * 0.5) * 1.5);
-  h += 0.04 * sin(p.y * 0.05 - time * 0.7 + sin(p.x * 0.025) * 2.0);
-  return h;
-}
-void main(){
-  vec2 p = vec2(v.x * css.x, (1.0 - v.y) * css.y);
-  float h = height(p);
-  float e = 1.5;
-  float gx = (height(p + vec2(e, 0.0)) - h) / e;
-  float gy = (height(p + vec2(0.0, e)) - h) / e;
-  vec2 off = vec2(gx, -gy) * 110.0 / css;
+  vec2 bo = vec2(bend.x, -bend.y) / css;
   vec3 col;
-  col.r = texture2D(tex, v + off * 1.06).r;
-  col.g = texture2D(tex, v + off).g;
-  col.b = texture2D(tex, v + off * 0.94).b;
-  vec2 q = p * 0.011;
-  float a = sin(q.x * 3.0 + time * 0.45 + sin(q.y * 2.0 + time * 0.3) * 2.0);
-  float b = sin(q.y * 3.0 - time * 0.4 + sin(q.x * 2.5 - time * 0.25) * 2.0);
-  float cs = pow(max(0.0, 1.0 - abs(a * b) * 1.6), 4.0);
-  col += vec3(0.25, 0.6, 0.6) * cs * 0.05;
-  vec3 n = normalize(vec3(-gx * 8.0, -gy * 8.0, 1.0));
-  vec3 L = normalize(vec3(-0.4, 0.5, 0.75));
-  float shade = dot(n, L) - L.z;
-  col *= 1.0 + shade * 3.2;
-  float spec = max(pow(max(dot(n, normalize(vec3(-0.3, 0.4, 0.85))), 0.0), 24.0) - 0.03, 0.0);
-  float glint = pow(max(dot(n, normalize(vec3(-0.3, 0.4, 0.85))), 0.0), 90.0);
-  col += vec3(0.6, 0.85, 0.95) * spec * 0.9 + vec3(0.95, 1.0, 1.0) * glint * 1.1;
-  col += h * 0.04;
+  col.r = texture2D(tex, v + bo * 1.02).r;
+  col.g = texture2D(tex, v + bo).g;
+  col.b = texture2D(tex, v + bo * 0.98).b;
+  float lit = clamp(-dot(slope, Ld) * 1.6, -1.0, 1.0);
+  col *= 1.0 + max(lit, 0.0) * 0.45 + min(lit, 0.0) * 0.15;   // mostly brightens; only a hint of shade                                  // gentle light side / shade side
+  col += vec3(0.85, 0.97, 1.0) * min(spark, 1.0) * 0.32;   // soft highlight      // sparkles
+  // lily pads float on top: no refraction or ripple shading on them
+  vec4 pd = texture2D(padTex, v);
+  col = mix(col, pd.rgb, pd.a);
   vec2 c = v - 0.5;
   col *= 1.0 - dot(c, c) * 0.75;
   gl_FragColor = vec4(col, 1.0);
@@ -101,8 +102,14 @@ void main(){
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-      ['tex', 'css', 'time', 'un', 'rp'].forEach(n => uni[n] = gl.getUniformLocation(prog, n));
+      ['tex', 'padTex', 'css', 'time', 'un', 'rp'].forEach(n => uni[n] = gl.getUniformLocation(prog, n));
       gl.uniform1i(uni.tex, 0);
+      gl.activeTexture(gl.TEXTURE1); padTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, padTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.uniform1i(uni.padTex, 1); gl.activeTexture(gl.TEXTURE0);
     } catch (e) { console.warn('WebGL ripple pass unavailable, using 2D fallback', e); gl = null; }
   }
   if (!gl) ctx2d = out.getContext('2d');
@@ -112,6 +119,21 @@ void main(){
   function addRipple(x, y, amp) {
     ripples.push({ x, y, t: T, amp });
     if (ripples.length > MAXR) ripples.shift();
+  }
+
+  // height + slope of the ripple waves at a point (mirrors the shader) so pads can ride them
+  const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  function waveAt(x, y) {
+    let h = 0, gx = 0, gy = 0;
+    for (const r of ripples) {
+      const age = T - r.t, dx = x - r.x, dy = y - r.y, d = Math.hypot(dx, dy) || 1, k = 30 + age * 110 - d;
+      if (k <= -90) continue;
+      const amp = Math.exp(-Math.max(k, 0) / 85) * smooth(-90, 30, k) * smooth(0, 90, d) * smooth(0, .3, age) * r.amp * Math.exp(-age * .45) / (1 + d * .011);
+      h += Math.sin(k * .07) * amp;
+      const slope = -Math.cos(k * .07) * .07 * amp;
+      gx += slope * dx / d; gy += slope * dy / d;
+    }
+    return { h, gx, gy };
   }
 
   /* ---------- painterly pond bed ---------- */
@@ -140,7 +162,7 @@ void main(){
     c.lineCap = 'round';
     for (let i = 0; i < 950; i++) {
       const x = r() * W, y = r() * H, len = (18 + r() * 60) * K, ang = -.5 + r() * .6, lw = (3 + r() * 9) * K, a = .03 + r() * .05;
-      c.strokeStyle = r() < .5 ? `rgba(120,205,205,${a})` : `rgba(4,24,48,${a * 1.3})`;
+      c.strokeStyle = `rgba(4,24,48,${a * 1.3})`; // dark texture only (the light streaks read as random white curves)
       c.lineWidth = lw; c.beginPath(); c.moveTo(x, y);
       c.quadraticCurveTo(x + Math.cos(ang) * len * .5, y + Math.sin(ang) * len * .5 - len * .2, x + Math.cos(ang) * len, y + Math.sin(ang) * len);
       c.stroke();
@@ -421,30 +443,43 @@ void main(){
       p.vx += (-18 * p.ox - 3.2 * p.vx) * dt; p.vy += (-18 * p.oy - 3.2 * p.vy) * dt;
       p.ox += p.vx * dt; p.oy += p.vy * dt;
       p.vr += (-p.vr * 1.5) * dt; p.rot += (p.rotV + p.vr) * dt;
-      p.x = p.bx + p.ox + Math.sin(T * .4 + p.ph) * 1.6; p.y = p.by + p.oy + Math.cos(T * .33 + p.ph) * 1.6;
-      c.globalAlpha = .55; c.drawImage(shadowSprite, p.x - p.r * 1.2 + 5 * S, p.y - p.r * 1.2 + 9 * S, p.r * 2.4, p.r * 2.4); c.globalAlpha = 1;
-    }
-    for (const p of pads) {
-      c.save(); c.translate(p.x, p.y); c.rotate(p.rot);
-      c.drawImage(p.sprite.cv, -p.sprite.size / 2, -p.sprite.size / 2, p.sprite.size, p.sprite.size); c.restore();
+      const w = waveAt(p.bx, p.by);
+      p.lift = clamp(w.h, -.6, .6);
+      p.x = p.bx + p.ox + Math.sin(T * .4 + p.ph) * 1.6 - w.gx * 40 * S; p.y = p.by + p.oy + Math.cos(T * .33 + p.ph) * 1.6 - w.gy * 40 * S;
+      const so = 1 + p.lift * .8; // a lifted pad casts its shadow further away
+      c.globalAlpha = .55; c.drawImage(shadowSprite, p.x - p.r * 1.2 + 5 * S * so, p.y - p.r * 1.2 + 9 * S * so, p.r * 2.4, p.r * 2.4); c.globalAlpha = 1;
     }
     for (const p of pads) {
       const fl = p.flower; if (!fl) continue;
       const cr = Math.cos(p.rot), sr = Math.sin(p.rot), fx = p.x + fl.dx * cr - fl.dy * sr, fy = p.y + fl.dx * sr + fl.dy * cr;
-      c.globalAlpha = .5; c.drawImage(shadowSprite, fx - fl.r * 1.1 + 3 * S, fy - fl.r * 1.1 + 6 * S, fl.r * 2.2, fl.r * 2.2); c.globalAlpha = 1;
-      c.save(); c.translate(fx, fy); c.rotate(fl.rot + Math.sin(T * .5 + fl.ph) * .06);
-      c.drawImage(fl.sprite.cv, -fl.sprite.size / 2, -fl.sprite.size / 2, fl.sprite.size, fl.sprite.size); c.restore();
+      fl.x = fx; fl.y = fy;
+    }
+    // pads and flowers go on their own layer so the ripples pass underneath them
+    const t = tc; t.setTransform(1, 0, 0, 1, 0, 0); t.clearRect(0, 0, PW, PH); t.setTransform(DPR, 0, 0, DPR, 0, 0);
+    for (const p of pads) {
+      const sz = p.sprite.size * (1 + p.lift * .03);
+      t.save(); t.translate(p.x, p.y); t.rotate(p.rot);
+      t.drawImage(p.sprite.cv, -sz / 2, -sz / 2, sz, sz); t.restore();
+    }
+    for (const p of pads) {
+      const fl = p.flower; if (!fl) continue;
+      const fx = fl.x, fy = fl.y, fs = fl.sprite.size * (1 + p.lift * .04);
+      t.globalAlpha = .5; t.drawImage(shadowSprite, fx - fl.r * 1.1 + 3 * S, fy - fl.r * 1.1 + 6 * S, fl.r * 2.2, fl.r * 2.2); t.globalAlpha = 1;
+      t.save(); t.translate(fx, fy); t.rotate(fl.rot + Math.sin(T * .5 + fl.ph) * .06);
+      t.drawImage(fl.sprite.cv, -fs / 2, -fs / 2, fs, fs); t.restore();
     }
   }
 
   /* ---------- render ---------- */
   const rpArr = new Float32Array(MAXR * 4);
   function render() {
-    ripples = ripples.filter(r => T - r.t < 5);
+    ripples = ripples.filter(r => T - r.t < 7);
     if (gl) {
       rpArr.fill(0);
       ripples.forEach((r, i) => { rpArr[i * 4] = r.x; rpArr[i * 4 + 1] = r.y; rpArr[i * 4 + 2] = T - r.t; rpArr[i * 4 + 3] = r.amp; });
-      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, padTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, top);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scene);
       gl.uniform2f(uni.css, W, H); gl.uniform1f(uni.time, T); gl.uniform1f(uni.un, ripples.length);
       gl.uniform4fv(uni.rp, rpArr);
@@ -452,14 +487,31 @@ void main(){
     } else {
       ctx2d.setTransform(1, 0, 0, 1, 0, 0); ctx2d.drawImage(scene, 0, 0);
       ctx2d.setTransform(DPR, 0, 0, DPR, 0, 0);
+      // same painted rings as the WebGL version: whole, slightly wobbly circles
+      ctx2d.lineCap = 'round';
+      const ring = (r, R, ws) => {
+        const n = Math.max(24, Math.round(R * .6));
+        ctx2d.beginPath();
+        for (let i = 0; i <= n; i++) {
+          const a = i / n * Math.PI * 2;
+          const rad = R - ws * (2 * Math.sin(a * 3 + r.x * .1) + 1.5 * Math.sin(a * 5 - r.y * .1));
+          const x = r.x + Math.cos(a) * rad, y = r.y + Math.sin(a) * rad;
+          i ? ctx2d.lineTo(x, y) : ctx2d.moveTo(x, y);
+        }
+        ctx2d.closePath();
+      };
       for (const r of ripples) {
-        // slow, soft rings: each is a wide faint band with a brighter crest on top
-        const age = T - r.t, R = age * 42, a = Math.max(0, r.amp * Math.exp(-age * .55)) * Math.min(1, age * 3) * .2;
-        if (R <= 0) continue;
-        ctx2d.beginPath(); ctx2d.arc(r.x, r.y, R, 0, 7);
-        ctx2d.strokeStyle = `rgba(210,240,255,${a * .45})`; ctx2d.lineWidth = 26; ctx2d.stroke();
-        ctx2d.strokeStyle = `rgba(225,245,255,${a})`; ctx2d.lineWidth = 9; ctx2d.stroke();
+        const age = T - r.t, fade = Math.min(1, r.amp * 1.3 * Math.exp(-age * .45) * Math.min(1, age * 2));
+        if (fade < .01) continue;
+        const ws = Math.min(1, (30 + age * 110) / 200);
+        {
+          const R = 30 + age * 110, w = 8 + R * .05, a = fade * .6;
+          ring(r, R - w * 1.9, ws); ctx2d.lineWidth = w * 1.6; ctx2d.strokeStyle = `rgba(2,16,32,${a * .14})`; ctx2d.stroke();
+          ring(r, R, ws); ctx2d.lineWidth = w * 1.8; ctx2d.strokeStyle = `rgba(158,230,237,${a * .15})`; ctx2d.stroke();
+          ctx2d.lineWidth = w * .7; ctx2d.strokeStyle = `rgba(170,236,240,${a * .5})`; ctx2d.stroke();
+        }
       }
+      ctx2d.setTransform(1, 0, 0, 1, 0, 0); ctx2d.drawImage(top, 0, 0);
     }
   }
 
@@ -482,20 +534,19 @@ void main(){
       const dx = p.bx - x, dy = p.by - y, d = Math.hypot(dx, dy);
       if (d > reach) continue;
       const k = 1 - d / reach;
-      setTimeout(() => { p.vx += dx / (d || 1) * k * 70; p.vy += dy / (d || 1) * k * 70; p.vr += (Math.random() - .5) * k * 1.1; }, d / 115 * 1000);
+      setTimeout(() => { p.vx += dx / (d || 1) * k * 70; p.vy += dy / (d || 1) * k * 70; p.vr += (Math.random() - .5) * k * 1.1; }, d / 110 * 1000);
     }
   }
   function onMove(e) {
     const x = e.clientX, y = e.clientY, now = performance.now();
-    // the flat fallback shows each ripple as a visible ring, so it leaves a much sparser trail
-    if (Math.hypot(x - lastX, y - lastY) > (gl ? 48 : 180) && now - lastT > (gl ? 70 : 450)) {
+    if (Math.hypot(x - lastX, y - lastY) > (gl ? 130 : 180) && now - lastT > (gl ? 280 : 450)) { // fewer ripples while the cursor moves
       addRipple(x, y, .42); lastX = x; lastY = y; lastT = now;
       for (const f of fish) if (Math.hypot(f.x - x, f.y - y) < 90 * S && f.flee <= 0) { const dx = f.x - x, dy = f.y - y, d = Math.hypot(dx, dy) || 1, m = 60 * S; f.tx = clamp(f.x + dx / d * 260, m, W - m); f.ty = clamp(f.y + dy / d * 260, m, H - m); f.flee = .5; f.fleeSpeed = 90; }
     }
   }
   function onDown(e) {
     const x = e.clientX, y = e.clientY;
-    addRipple(x, y, 1); if (gl) setTimeout(() => addRipple(x, y, .6), 280); // the echo ripple reads as a second ring in the fallback
+    addRipple(x, y, 1);
     startle(x, y); nudgePads(x, y);
     if (!touched) { touched = true; hint.classList.add('gone'); }
   }
@@ -510,7 +561,7 @@ void main(){
   function resize() {
     W = window.innerWidth; H = window.innerHeight; S = clamp(Math.min(W, H) / 700, .55, 1.4);
     PW = Math.round(W * DPR); PH = Math.round(H * DPR);
-    scene.width = out.width = PW; scene.height = out.height = PH; bed.width = PW; bed.height = PH;
+    scene.width = out.width = top.width = PW; scene.height = out.height = top.height = PH; bed.width = PW; bed.height = PH;
     if (gl) gl.viewport(0, 0, PW, PH);
     buildBed(); layoutPads();
     if (!fish.length) initFish(); else fish.forEach(f => { f.x = clamp(f.x, 0, W); f.y = clamp(f.y, 0, H); pickTarget(f); });
@@ -518,12 +569,10 @@ void main(){
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(resize, 150); });
   resize();
 
-  let last = performance.now(), rain = 1.5;
+  let last = performance.now();
   function frame(now) {
     if (!W || !H) { last = now; requestAnimationFrame(frame); return; } // hidden or zero-size window: wait for a resize
     const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt;
-    rain -= dt;
-    if (rain <= 0 && !reduce) { addRipple(Math.random() * W, Math.random() * H, .3 + Math.random() * .2); rain = 2.4 + Math.random() * 3.4; }
     for (const f of fish) updateFish(f, dt);
     drawScene(dt); render();
     requestAnimationFrame(frame);

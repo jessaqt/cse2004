@@ -1,6 +1,3 @@
-/* Find Plants: preferences form → Perenual plant search, with an optional
-   location lookup (Open-Meteo, no key needed) that turns a city into a USDA hardiness zone. */
-
 const API = 'https://perenual.com/api';
 
 // The key lives in js/config.js (not committed). Without it, the page runs on a few sample plants.
@@ -24,9 +21,7 @@ const list = v => (Array.isArray(v) ? v : v ? [v] : []).map(clean).filter(Boolea
 const careOf = d => { const c = clean(d?.care_level)?.toLowerCase(); return c === 'moderate' ? 'medium' : c; };
 function setStatus(msg, warn = false) { statusEl.textContent = msg; statusEl.classList.toggle('warn', warn); }
 
-/* ---------- saving answers so we don't use up Perenual's 100 requests a day ---------- */
-// Plant info doesn't change, so saved answers are reused for 30 days. Only Perenual's photo links
-// expire (after 24 hours); after 20 hours we drop those and the page borrows iNaturalist's photo instead.
+/* ---------- cache ---------- */
 const KEEP_DAYS = 30, PHOTO_HOURS = 20;
 const dropPhotos = data => {
   (Array.isArray(data?.data) ? data.data : [data]).forEach(p => { if (p && 'default_image' in p) p.default_image = null; });
@@ -53,7 +48,6 @@ function save(ck, data) {
     } catch { /* give up quietly; the page still works without saving */ }
   }
 }
-// running count of real Perenual requests today, shown in the browser console (for keeping an eye on the limit)
 function countPerenualRequest() {
   try {
     const today = new Date().toDateString(), c = JSON.parse(localStorage.getItem('rooted-count') || '{}');
@@ -82,7 +76,7 @@ function perenual(path, params = {}) {
   return getJSON(`${API}${path}?${qs}`, id);
 }
 
-/* ---------- plant data (Perenual, or the sample file in demo mode) ---------- */
+/* ---------- plant data ---------- */
 async function search(params) {
   if (!demo) return perenual('/v2/species-list', params);
   if (!demoPlants.length) demoPlants = await getJSON('data/demo-plants.json');
@@ -106,7 +100,6 @@ async function careGuide(id) {
 
 /* ---------- location → hardiness zone ---------- */
 async function zoneFor(lat, lon) {
-  // USDA zones come from the average coldest night of the year; we average the last 10 winters.
   const end = new Date().getFullYear() - 1;
   const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}` +
     `&start_date=${end - 9}-01-01&end_date=${end}-12-31&daily=temperature_2m_min&temperature_unit=fahrenheit&timezone=auto`;
@@ -152,7 +145,6 @@ $('#findCity').addEventListener('click', lookUpCity);
 $('#city').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lookUpCity(); } });
 
 /* ---------- results ---------- */
-// When Perenual has no photo (free plan hides them for many plants), borrow one from iNaturalist by scientific name.
 async function inatPhoto(sci) {
   const name = sci.replace(/'.*?'/g, '').trim();  // drop cultivar names like 'Variegata'
   if (!name) return null;
@@ -186,8 +178,7 @@ function card(p) {
   return b;
 }
 
-// Non-toxic filter. Perenual's "poisonous=1" works, but "poisonous=0" is ignored (it returns everything),
-// so we ask for the poisonous plants that match the same choices and leave those out of the results.
+// Perenual ignores poisonous=0; exclude IDs from a poisonous=1 search instead.
 const toxicLists = new Map();
 function toxicIds(choices) {
   const key = JSON.stringify(choices);
@@ -209,17 +200,13 @@ async function fetchPage(choices, page) {
   return { ...res, data: (res.data || []).filter(p => !toxic.has(p.id)) };
 }
 
-// one shared results list; it moves under whichever search you used (name or preferences)
 let query = {}, relaxed = [], activeBtn = null;
-// If nothing matches every choice, drop the least important one and try again, in this order.
-// "Non-toxic only" is never dropped.
 const RELAX_ORDER = [['watering', 'watering'], ['sunlight', 'sunlight'], ['hardiness', 'your growing zone'], ['indoor', 'indoor/outdoor']];
 async function load() {
   activeBtn.disabled = more.disabled = true;
   setStatus('Looking for plants…');
   try {
     let res = await fetchPage(query, page);
-    // closest match: on a new search with no results, loosen one choice at a time (each try is one request)
     while (page === 1 && !res.data?.length) {
       const next = RELAX_ORDER.find(([k]) => query[k]);
       if (!next) break;
@@ -266,8 +253,6 @@ $('#nameForm').addEventListener('submit', e => {
 more.addEventListener('click', () => { page++; load(); });
 
 /* ---------- plant detail ---------- */
-// Opens instantly with what the card already knows (name + photo), then fills in details,
-// then adds care tips when they arrive, so nothing waits on the slowest request.
 let openToken = 0;
 async function openPlant(id, known = {}) {
   const token = ++openToken;  // if another plant is opened meanwhile, ignore this one's late answers
@@ -298,7 +283,6 @@ async function openPlant(id, known = {}) {
       <div class="guide"></div>`;
     const slot = detailBody.querySelector('.photo-slot');  // no photo yet: try iNaturalist
     if (slot) fillPhoto(slot, list(d.scientific_name)[0] || d.common_name);
-    // care tips cost a second Perenual request, so load them only when asked (or straight away if already saved)
     const guideBox = detailBody.querySelector('.guide');
     const showTips = () => {
       guideBox.innerHTML = '<p class="loading">Loading care tips…</p>';
@@ -331,8 +315,7 @@ document.querySelectorAll('.tag').forEach(t => t.addEventListener('click', () =>
   $('#nameSearch').scrollIntoView({ behavior: 'smooth' });
 }));
 
-/* ---------- native plant randomizer (iNaturalist, no key needed) ---------- */
-// iNaturalist knows which wild plants people have photographed near a spot, and whether each one is native there.
+/* ---------- native plants (iNaturalist) ---------- */
 let natives = [], nativePlace = '', shown = new Set();
 async function loadNative(lat, lon, label) {
   const pick = $('#pick');
@@ -396,17 +379,15 @@ $('#careInfo').addEventListener('click', async () => {
   btn.disabled = false;
 });
 
-/* ---------- hero labels: line from a point on the leaf to the edge of its label ---------- */
+/* ---------- hero callout lines ---------- */
 function drawLeaders() {
   const art = $('.hero-art'), svg = art.querySelector('.leaders');
   const k = 480 / art.clientWidth;  // page pixels → picture units
   svg.innerHTML = [...art.querySelectorAll('.tag')].map(t => {
     const ax = +t.dataset.ax, ay = +t.dataset.ay;
-    // the label is centred on its left/top point (translate -50%), so work out its box from that
     const w = t.offsetWidth * k, h = t.offsetHeight * k;
     const cx = t.offsetLeft * k, cy = t.offsetTop * k + 70; // picture starts at y=70 (viewBox)
     const left = cx - w / 2, right = cx + w / 2;
-    // end on the side of the label that faces the leaf, with a short flat bit like a callout
     const dir = ax < cx ? -1 : 1, ex = dir < 0 ? left : right, kink = ex + dir * 14;
     return `<path d="M${ax} ${ay}L${kink.toFixed(1)} ${cy.toFixed(1)}L${ex.toFixed(1)} ${cy.toFixed(1)}" pathLength="1"/>` +
            `<circle cx="${ax}" cy="${ay}" r="3.5"/>`;
@@ -416,14 +397,14 @@ drawLeaders();
 document.fonts?.ready.then(drawLeaders);  // label widths change once the font loads
 window.addEventListener('resize', drawLeaders);
 
-/* ---------- choices can be clicked again to clear them ---------- */
+/* ---------- clearable radios ---------- */
 const lastPicked = {};
 form.querySelectorAll('input[type=radio]').forEach(r => r.addEventListener('click', () => {
   if (lastPicked[r.name] === r) { r.checked = false; lastPicked[r.name] = null; }
   else lastPicked[r.name] = r;
 }));
 
-/* ---------- in-page links ("Start choosing", the three cards) glide down to their section ---------- */
+/* ---------- in-page nav ---------- */
 document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
   const target = document.querySelector(a.getAttribute('href'));
   if (!target) return;
@@ -432,7 +413,7 @@ document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click
   history.replaceState(null, '', a.getAttribute('href'));
 }));
 
-/* ---------- smooth fade back to the pond ---------- */
+/* ---------- back to home ---------- */
 document.querySelectorAll('a[href="index.html"]').forEach(a => a.addEventListener('click', e => {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || e.metaKey || e.ctrlKey) return;
   e.preventDefault();

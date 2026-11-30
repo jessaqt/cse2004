@@ -15,7 +15,6 @@ main {
   gap: clamp(22px, 4vh, 44px); padding: 24px 20px; text-align: center;
   pointer-events: none;
 }
-/* soft dark pool of shade behind the hero text so it reads against any part of the pond */
 main::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(ellipse 58% 46% at 50% 46%, rgba(1, 14, 26, .72) 0%, rgba(1, 14, 26, .5) 45%, rgba(1, 14, 26, 0) 100%);
@@ -62,7 +61,6 @@ main::before {
   .hint { opacity: .85; }
 }
 
-/* leaving for Find Plants: text drifts down into the water and the scene dims to deep pond */
 body::after { content: ""; position: fixed; inset: 0; z-index: 5; background: var(--pond); opacity: 0; pointer-events: none; transition: opacity .55s ease; }
 body.leaving::after { opacity: 1; }
 body::after { animation: pondIn .7s ease backwards; }
