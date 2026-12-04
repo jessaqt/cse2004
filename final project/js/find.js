@@ -1,10 +1,8 @@
 const API = 'https://perenual.com/api';
 
-// The key lives in js/config.js (not committed). Without it, the page runs on a few sample plants.
+// The key lives in js/config.js (not committed). Without it, only plants saved from earlier searches show.
 let KEY = '';
 try { ({ PERENUAL_KEY: KEY } = await import('./config.js')); } catch { /* no config.js yet */ }
-const demo = !KEY || new URLSearchParams(location.search).has('demo');
-let demoPlants = [];
 
 const $ = s => document.querySelector(s);
 const form = $('#prefs'), results = $('#results'), statusEl = $('#status'), more = $('#more');
@@ -60,7 +58,10 @@ async function getJSON(url, cacheId) {
   const ck = cacheId && 'rooted:' + cacheId;
   const saved = ck && readSaved(ck);
   if (saved) return saved;
-  if (url.startsWith(API)) countPerenualRequest();
+  if (url.startsWith(API)) {
+    if (!KEY) throw new Error('nokey');
+    countPerenualRequest();
+  }
   const res = await fetch(url);
   if (res.status === 429) throw new Error('quota');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -77,23 +78,40 @@ function perenual(path, params = {}) {
 }
 
 /* ---------- plant data ---------- */
-async function search(params) {
-  if (!demo) return perenual('/v2/species-list', params);
-  if (!demoPlants.length) demoPlants = await getJSON('data/demo-plants.json');
-  const q = params.q?.toLowerCase();
-  const data = demoPlants.filter(p =>
-    (!q || [p.common_name, ...p.scientific_name, ...p.other_name].join(' ').toLowerCase().includes(q)) &&
-    (!params.sunlight || p._sun.includes(params.sunlight)) &&
-    (!params.watering || p.watering.toLowerCase() === params.watering) &&
-    (!params.indoor || (params.indoor === 'false' ? !p.indoor : p.indoor)) &&
-    (!params.cycle || p.cycle.toLowerCase() === params.cycle) &&
-    (params.poisonous !== 0 || !p.poisonous_to_pets) &&
-    (!params.hardiness || (params.hardiness >= +p.hardiness.min && params.hardiness <= +p.hardiness.max)));
-  return { data, last_page: 1, total: data.length };
+const search = params => perenual('/v2/species-list', params);
+const details = id => perenual(`/v2/species/details/${id}`);
+
+// When Perenual can't be asked (daily limit used up, or no key), search the plants
+// saved from earlier searches instead, using the same choices.
+const SUN_WORDS = { full_shade: ['full shade'], part_shade: ['part shade'], 'sun-part_shade': ['sun-part shade', 'part sun/part shade', 'part sun'], full_sun: ['full sun'] };
+function savedPlants(q) {
+  const lists = [], info = new Map(), toxic = new Set();
+  for (const k of Object.keys(localStorage)) {
+    if (!k.startsWith('rooted:/v2/species')) continue;
+    const data = readSaved(k);
+    if (!data) continue;
+    if (k.startsWith('rooted:/v2/species/details/')) { info.set(data.id, data); continue; }
+    const from = new URLSearchParams(k.split('?')[1] || '');
+    if (from.get('poisonous') === '1') (data.data || []).forEach(p => toxic.add(p.id));
+    lists.push({ from, plants: data.data || [] });
+  }
+  const fits = (p, from) => {
+    const d = info.get(p.id), same = k => from?.get(k) === String(q[k]);
+    const names = [p.common_name, ...list(p.scientific_name), ...list(p.other_name)].join(' ').toLowerCase();
+    if (q.q && !same('q') && !names.includes(q.q.toLowerCase())) return false;
+    if (q.sunlight && !same('sunlight') && !list((d || p).sunlight).some(x => SUN_WORDS[q.sunlight]?.includes(x.toLowerCase()))) return false;
+    if (q.watering && !same('watering') && String((d || p).watering).toLowerCase() !== q.watering) return false;
+    if (q.indoor && !same('indoor') && !(d && (q.indoor === 'false' ? !d.indoor : d.indoor))) return false;
+    if (q.hardiness && !same('hardiness') && !(d?.hardiness && +d.hardiness.min <= q.hardiness && q.hardiness <= +d.hardiness.max)) return false;
+    if (q.poisonous === 0 && (toxic.has(p.id) || d?.poisonous_to_pets || d?.poisonous_to_humans)) return false;
+    return true;
+  };
+  const found = new Map();
+  lists.forEach(({ from, plants }) => plants.forEach(p => { if (!found.has(p.id) && fits(p, from)) found.set(p.id, p); }));
+  info.forEach(d => { if (!found.has(d.id) && fits(d, null)) found.set(d.id, d); });
+  return [...found.values()];
 }
-const details = async id => demo ? demoPlants.find(p => p.id === id) : perenual(`/v2/species/details/${id}`);
 async function careGuide(id) {
-  if (demo) return (await details(id)).guide || [];
   const g = await perenual('/species-care-guide-list', { species_id: id });
   return g.data?.[0]?.section || [];
 }
@@ -122,11 +140,23 @@ async function setLocation(lat, lon, label) {
   }
   loadNative(lat, lon, label);
 }
+// turn coordinates into a place name, e.g. "St. Louis, Missouri" (free, no key; falls back to "Your area")
+async function placeName(lat, lon) {
+  try {
+    const d = await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`);
+    const city = d.city || d.locality;
+    return [city, d.principalSubdivision || d.countryName].filter(Boolean).join(', ') || 'Your area';
+  } catch { return 'Your area'; }
+}
 $('#useLoc').addEventListener('click', () => {
   if (!navigator.geolocation) { $('#zone').textContent = "This browser can't share your location. Type a city instead."; return; }
   $('#zone').textContent = 'Asking for your location…';
   navigator.geolocation.getCurrentPosition(
-    p => setLocation(p.coords.latitude.toFixed(2), p.coords.longitude.toFixed(2), 'Your area'),
+    async p => {
+      const lat = p.coords.latitude.toFixed(2), lon = p.coords.longitude.toFixed(2);
+      $('#zone').textContent = 'Finding your city…';
+      setLocation(lat, lon, await placeName(lat, lon));
+    },
     () => { $('#zone').textContent = 'Location was blocked. Type a city instead.'; },
     { timeout: 10000 });
 });
@@ -145,12 +175,18 @@ $('#findCity').addEventListener('click', lookUpCity);
 $('#city').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lookUpCity(); } });
 
 /* ---------- results ---------- */
+// iNaturalist photo for a scientific name. Some species have no photo there (or go by a newer
+// name), so fall back to a photo of the genus, e.g. any Sansevieria for "Sansevieria patens".
 async function inatPhoto(sci) {
-  const name = sci.replace(/'.*?'/g, '').trim();  // drop cultivar names like 'Variegata'
+  const name = sci.replace(/'.*?'/g, '').replace(/\s+(var\.|subsp\.|ssp\.|f\.)\s.*$/, '').trim();  // drop cultivars and varieties
   if (!name) return null;
+  const photoFor = async (q, rank) => {
+    const r = await getJSON(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(q)}&per_page=5${rank ? `&rank=${rank}` : ''}`, `inat-photo-${q}-${rank || ''}`);
+    return (r.results || []).find(t => t.default_photo)?.default_photo.medium_url || null;
+  };
   try {
-    const r = await getJSON(`https://api.inaturalist.org/v1/taxa?q=${encodeURIComponent(name)}&per_page=1`, `inat-photo-${name}`);
-    return r.results?.[0]?.default_photo?.medium_url || null;
+    const genus = name.split(/\s+/)[0];
+    return await photoFor(name) || (genus !== name ? await photoFor(genus, 'genus') : null);
   } catch { return null; }
 }
 function fillPhoto(holder, sci, cls = '') {
@@ -195,12 +231,12 @@ function toxicIds(choices) {
 }
 async function fetchPage(choices, page) {
   const { poisonous, ...rest } = choices;
-  if (demo || poisonous !== 0) return search({ ...choices, page });  // the sample data filters this itself
+  if (poisonous !== 0) return search({ ...choices, page });
   const [res, toxic] = await Promise.all([search({ ...rest, page }), toxicIds(rest)]);
   return { ...res, data: (res.data || []).filter(p => !toxic.has(p.id)) };
 }
 
-let query = {}, relaxed = [], activeBtn = null;
+let query = {}, relaxed = [], activeBtn = null, waiting = [], lastPage = 1;
 const RELAX_ORDER = [['watering', 'watering'], ['sunlight', 'sunlight'], ['hardiness', 'your growing zone'], ['indoor', 'indoor/outdoor']];
 async function load() {
   activeBtn.disabled = more.disabled = true;
@@ -215,23 +251,38 @@ async function load() {
       setStatus(`No exact matches, loosening ${next[1]}…`);
       res = await fetchPage(query, page);
     }
-    (res.data || []).forEach(p => results.append(card(p)));
-    more.hidden = page >= (res.last_page || 1);
+    waiting.push(...(res.data || []));
+    lastPage = res.last_page || 1;
+    showBatch();
     const shown = results.children.length;
     const note = relaxed.length ? ` No plant matched everything, so we ignored ${relaxed.join(' and ')}. These are the closest matches.` : '';
-    setStatus(shown ? `Showing ${shown} plant${shown === 1 ? '' : 's'}.${note}${demo ? ' (Sample data: add your Perenual key in js/config.js for the full database.)' : ''}`
+    setStatus(shown ? `Showing ${shown} plant${shown === 1 ? '' : 's'}.${note}`
       : (query.q ? `No plants called "${query.q}" found. Try a shorter or different name.` : 'No plants found. Try different choices.'), !shown);
   } catch (err) {
-    setStatus(err.message === 'quota'
-      ? "Perenual's daily limit is used up (free plan: 100 requests a day). Searches you already did in the last 20 hours still work; new ones will work again tomorrow."
-      : "Couldn't reach the plant database. Check your connection and try again.", true);
+    const blocked = err.message === 'quota' || err.message === 'nokey';
+    if (blocked && page === 1) {  // fall back to plants saved from earlier searches
+      waiting = savedPlants(query); lastPage = page; showBatch();
+      const why = err.message === 'quota' ? "Perenual's daily limit is used up (100 requests a day)" : 'No Perenual key was found in js/config.js';
+      const n = results.children.length + waiting.length;
+      setStatus(n ? `${why}, so these are ${n} matching plant${n === 1 ? '' : 's'} saved from earlier searches.`
+        : `${why}, and no saved plants match these choices yet. New searches will work again tomorrow.`, true);
+    } else {
+      setStatus(blocked ? "Perenual's daily limit is used up. More plants will load again tomorrow."
+        : "Couldn't reach the plant database. Check your connection and try again.", true);
+    }
   } finally {
     activeBtn.disabled = more.disabled = false;
   }
 }
+// show three rows of cards at a time (however many cards fit across the screen)
+function showBatch() {
+  const cols = Math.max(1, Math.floor((results.clientWidth + 16) / (220 + 16)));  // matches the grid's 220px min card width + 16px gap
+  waiting.splice(0, cols * 3).forEach(p => results.append(card(p)));
+  more.hidden = !waiting.length && page >= lastPage;
+}
 function startSearch(section, btn, newQuery) {
   section.append(statusEl, results, more);  // show results right under this search
-  query = newQuery; relaxed = []; activeBtn = btn; page = 1;
+  query = newQuery; relaxed = []; activeBtn = btn; page = 1; waiting = []; lastPage = 1;
   results.replaceChildren(); load();
 }
 form.addEventListener('submit', e => {
@@ -250,7 +301,12 @@ $('#nameForm').addEventListener('submit', e => {
   const q = $('#q').value.trim();
   if (q) startSearch($('#nameSearch'), $('#nameForm .primary'), { q });
 });
-more.addEventListener('click', () => { page++; load(); });
+more.addEventListener('click', () => {
+  if (waiting.length) {  // plants already fetched: just show the next rows
+    showBatch();
+    setStatus(statusEl.textContent.replace(/Showing \d+ plants?/, `Showing ${results.children.length} plants`));
+  } else { page++; load(); }
+});
 
 /* ---------- plant detail ---------- */
 let openToken = 0;
@@ -294,7 +350,7 @@ async function openPlant(id, known = {}) {
         if (token === openToken) guideBox.innerHTML = `<p class="loading">${err.message === 'quota' ? "Perenual's daily limit is used up; try again tomorrow." : "Couldn't load care tips."}</p>`;
       });
     };
-    if (demo || isSaved(`/species-care-guide-list?species_id=${id}`)) showTips();
+    if (isSaved(`/species-care-guide-list?species_id=${id}`)) showTips();
     else {
       guideBox.innerHTML = '<button type="button" class="ghost tips-btn">Show care tips</button>';
       guideBox.querySelector('button').addEventListener('click', showTips);
@@ -366,13 +422,11 @@ $('#careInfo').addEventListener('click', async () => {
   const sci = $('#pick').dataset.sci, btn = $('#careInfo');
   btn.disabled = true;
   try {
-    const res = demo ? { data: [] } : await perenual('/v2/species-list', { q: sci });
+    const res = await perenual('/v2/species-list', { q: sci });
     const match = res.data?.[0];
     if (match) openPlant(match.id);
     else {
-      detailBody.innerHTML = `<div class="inner"><h2>${esc($('#pick h3').textContent)}</h2><p class="sci">${esc(sci)}</p><p>${demo
-        ? 'Care details come from Perenual. Add your Perenual key in js/config.js to see them.'
-        : "Perenual doesn't have care details for this one yet. Native plants usually do well with little extra care once settled."}</p></div>`;
+      detailBody.innerHTML = `<div class="inner"><h2>${esc($('#pick h3').textContent)}</h2><p class="sci">${esc(sci)}</p><p>Perenual doesn't have care details for this one yet. Native plants usually do well with little extra care once settled.</p></div>`;
       dialog.showModal();
     }
   } catch (err) { setStatus(err.message === 'quota' ? "Perenual's daily limit is used up. Try again tomorrow." : "Couldn't reach Perenual.", true); }

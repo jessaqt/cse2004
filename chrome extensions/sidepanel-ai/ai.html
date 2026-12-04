@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CSE2004 Assistant</title>
+  <style>
+    :root {
+      --peach: #F8B195;
+      --salmon: #F67280;
+      --rose: #C06C84;
+      --violet: #6C5B7B;
+      --slate: #355C7D;
+      --bg-chat: #d9e6ef;
+      --user-bubble: #4f3d62;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 1rem;
+      background: var(--bg-chat);
+      height: 100vh;
+      color: #2a4a62;
+    }
+
+    .message, textarea, .send {
+      font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+      font-size: 1rem;
+      line-height: 1.45;
+      border: none;
+      outline: none;
+      transition: background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+    }
+
+    .message {
+      max-width: 85%;
+      padding: 0.65rem 0.9rem;
+      border-radius: 1.125rem;
+      box-shadow: 0 2px 6px rgba(42, 74, 98, 0.14);
+    }
+
+    main {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 0%;
+      gap: 0.65rem;
+      height: 100%;
+      overflow-y: auto;
+      padding-bottom: 0.25rem;
+    }
+
+    .message:first-child {
+      margin-top: auto;
+    }
+
+    .message.assistant {
+      align-self: flex-start;
+      background: var(--peach);
+      color: #2a4a62;
+      border-bottom-left-radius: 0.35rem;
+    }
+
+    .message.user {
+      align-self: flex-end;
+      background: var(--user-bubble);
+      color: #ffffff;
+      border-bottom-right-radius: 0.35rem;
+      box-shadow: 0 2px 6px rgba(42, 34, 52, 0.2);
+    }
+
+    .message.assistant.generating {
+      align-self: flex-start;
+      background: var(--peach);
+      color: #2a4a62;
+      padding: 0.55rem 0.85rem;
+      min-width: 3.25rem;
+      border-radius: 1.125rem;
+      border-bottom-left-radius: 0.35rem;
+      box-shadow: 0 2px 6px rgba(42, 74, 98, 0.14);
+    }
+
+    .message.assistant.generating .ellipsis {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 0.12rem;
+      height: 1em;
+      line-height: 1;
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--rose);
+    }
+
+    .message.assistant.generating .ellipsis span {
+      animation: ellipsis-bounce 1.2s ease-in-out infinite;
+    }
+
+    .message.assistant.generating .ellipsis span:nth-child(2) {
+      animation-delay: 0.15s;
+    }
+
+    .message.assistant.generating .ellipsis span:nth-child(3) {
+      animation-delay: 0.3s;
+    }
+
+    @keyframes ellipsis-bounce {
+      0%, 60%, 100% {
+        opacity: 0.35;
+        transform: translateY(0);
+      }
+
+      30% {
+        opacity: 1;
+        transform: translateY(-0.2rem);
+      }
+    }
+
+    footer {
+      flex-shrink: 0;
+    }
+
+    .compose {
+      display: flex;
+      align-items: flex-end;
+      gap: 0.5rem;
+      padding: 0.45rem 0.5rem 0.45rem 0.85rem;
+      background: #ffffff;
+      border: 1px solid rgba(248, 177, 149, 0.4);
+      border-radius: 1.5rem;
+      box-shadow: 0 2px 10px rgba(16, 28, 40, 0.2);
+    }
+
+    .compose:focus-within {
+      border-color: var(--peach);
+      box-shadow: 0 2px 10px rgba(16, 28, 40, 0.2), 0 0 0 2px rgba(248, 177, 149, 0.3);
+    }
+
+    .compose textarea {
+      flex: 1 1 auto;
+      min-height: 1.5rem;
+      max-height: 8rem;
+      padding: 0.35rem 0;
+      resize: none;
+      background: transparent;
+      color: #1a3347;
+      font-size: 0.95rem;
+      line-height: 1.4;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .compose textarea::placeholder {
+      color: #6b7f8f;
+    }
+
+    .send {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.85rem;
+      height: 1.85rem;
+      margin-bottom: 0.1rem;
+      padding: 0;
+      border-radius: 0.45rem;
+      background: transparent;
+      color: #8a9aa6;
+      cursor: pointer;
+    }
+
+    .send svg {
+      width: 0.95rem;
+      height: 0.95rem;
+    }
+
+    .send:hover:not(:disabled) {
+      background: var(--violet);
+      color: #fff8f5;
+    }
+
+    .send:active:not(:disabled) {
+      background: var(--rose);
+    }
+
+    .send:disabled {
+      color: #c5ccd2;
+      cursor: default;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="message assistant">Hi there! How can I help you today?</div>
+  </main>
+
+  <footer>
+    <div class="compose">
+      <textarea placeholder="Type a message" rows="1" aria-label="Type a message"></textarea>
+      <button type="button" class="send" aria-label="Send message" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M6 11l6-6 6 6"/>
+        </svg>
+      </button>
+    </div>
+  </footer>
+
+  <script src="ai.js"></script>
+</body>
+</html>
