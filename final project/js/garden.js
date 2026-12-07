@@ -1,10 +1,6 @@
 import { photosFor, addPhoto, updatePhoto, deletePhoto, deletePhotosExcept, shrink } from './photo-store.js';
+import { PLANT_API as API } from './plant-api.js';  // same shared cache as Find Plants
 import { getGarden, savePlant, removePlant, restorePlant, updatePlant, waterEvery, lightWords, waterWords } from './garden-store.js';
-
-// same as Find Plants: config.js key locally, our Cloudflare function (which holds the key) when live
-let KEY = '';
-try { ({ PERENUAL_KEY: KEY } = await import('./config.js')); } catch { /* no config.js: use the Cloudflare function */ }
-const API = KEY ? 'https://perenual.com/api' : '/api/perenual';
 
 const $ = s => document.querySelector(s);
 const grid = $('#plants'), empty = $('#empty'), count = $('#count');
@@ -343,13 +339,9 @@ function cleanPhotos() { deletePhotosExcept(getGarden().map(g => g.key)).catch((
 
 // one Perenual request, saved in the same cache Find Plants uses
 async function askPerenual(path) {
-  if (KEY) try {  // keep the shared daily counter honest
-    const today = new Date().toDateString(), c = JSON.parse(localStorage.getItem('rooted-count') || '{}');
-    localStorage.setItem('rooted-count', JSON.stringify({ day: today, n: c.day === today ? c.n + 1 : 1 }));
-  } catch { /* storage blocked */ }
-  const res = await fetch(`${API}${path}${KEY ? `&key=${encodeURIComponent(KEY)}` : ''}`);
+  const res = await fetch(`${API}${path}`);
   if (res.status === 429) throw new Error('quota');
-  if (!KEY && (res.status === 404 || res.status === 503)) throw new Error('nokey');
+  if (res.status === 404 || res.status === 503) throw new Error('nokey');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   try { localStorage.setItem('rooted:' + path, JSON.stringify({ t: Date.now(), data })); } catch { /* full: fine */ }

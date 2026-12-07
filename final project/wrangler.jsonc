@@ -4,5 +4,7 @@
   "name": "rooted",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "." }
+  "assets": { "directory": "." },
+  // shared plant answers, kept 30 days for every visitor (KV namespace "rooted-plants")
+  "kv_namespaces": [{ "binding": "PLANT_CACHE", "id": "522253433d274f5583031004de43eb44" }]
 }

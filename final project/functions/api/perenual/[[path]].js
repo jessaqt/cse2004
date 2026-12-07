@@ -3,8 +3,11 @@
 // - Every answer is saved once and shared by all visitors, so the 100-a-day limit goes much further:
 //   in KV (binding PLANT_CACHE, kept 30 days, same everywhere) if you set it up, plus Cloudflare's edge cache.
 
-const ONLY = /^(v2\/species-list|v2\/species\/details\/\d+|species-care-guide-list)$/;  // the 3 lookups the site uses
-const KEEP_DAYS = 30, PHOTO_HOURS = 20;  // Perenual photo links stop working after about a day
+export const ONLY = /^(v2\/species-list|v2\/species\/details\/\d+|species-care-guide-list)$/;  // the 3 lookups the site uses
+export const KEEP_DAYS = 30, PHOTO_HOURS = 20;  // Perenual photo links stop working after about a day
+
+// one cache id per question: path without the leading slash + options sorted by name, e.g. "v2/species-list?page=1&q=monstera"
+export const cacheId = (path, qs) => `${path.replace(/^\/+/, '')}?${new URLSearchParams([...qs].filter(([k]) => k !== 'key').sort())}`;
 
 const reply = (body, status = 200, extra = {}) => new Response(body, {
   status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra },
@@ -25,7 +28,7 @@ export async function onRequestGet({ request, env, params, waitUntil }) {
 
   // same question → same cache id, whatever order the options came in
   const qs = new URLSearchParams([...new URL(request.url).searchParams].filter(([k]) => k !== 'key').sort());
-  const id = `${path}?${qs}`;
+  const id = cacheId(path, qs);
 
   if (env.PLANT_CACHE) {
     const saved = await env.PLANT_CACHE.get(id, 'json');

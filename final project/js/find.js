@@ -1,11 +1,5 @@
 import { lightWords, waterWords, plantKey, inGarden, savePlant, removePlant } from './garden-store.js';
-
-// Local: the key lives in js/config.js (not committed) and the page asks Perenual directly.
-// Live on Cloudflare there's no config.js, so the page asks our function (functions/api/perenual),
-// which adds the secret key and shares saved answers between all visitors.
-let KEY = '';
-try { ({ PERENUAL_KEY: KEY } = await import('./config.js')); } catch { /* no config.js: use the Cloudflare function */ }
-const API = KEY ? 'https://perenual.com/api' : '/api/perenual';
+import { PLANT_API as API } from './plant-api.js';  // the live site's shared, key-holding cache (also used locally)
 
 const $ = s => document.querySelector(s);
 const form = $('#prefs'), results = $('#results'), statusEl = $('#status'), more = $('#more');
@@ -49,22 +43,13 @@ function save(ck, data) {
     } catch { /* give up quietly; the page still works without saving */ }
   }
 }
-function countPerenualRequest() {
-  try {
-    const today = new Date().toDateString(), c = JSON.parse(localStorage.getItem('rooted-count') || '{}');
-    const n = c.day === today ? c.n + 1 : 1;
-    localStorage.setItem('rooted-count', JSON.stringify({ day: today, n }));
-    console.info(`Perenual requests today: ${n} of 100`);
-  } catch { /* storage blocked */ }
-}
 async function getJSON(url, cacheId) {
   const ck = cacheId && 'rooted:' + cacheId;
   const saved = ck && readSaved(ck);
   if (saved) return saved;
-  if (KEY && url.startsWith(API)) countPerenualRequest();
-  const res = await fetch(url);
+  const res = await fetch(url).catch(() => { throw new Error('offline'); });  // no internet, or the live site can't be reached
   if (res.status === 429) throw new Error('quota');
-  if (!KEY && url.startsWith(API) && (res.status === 404 || res.status === 503)) throw new Error('nokey');  // function missing or has no key
+  if (url.startsWith(API) && (res.status === 404 || res.status === 503)) throw new Error('nokey');  // Worker missing or has no key
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   if (ck) save(ck, data);
@@ -74,7 +59,6 @@ const isSaved = cacheId => !!readSaved('rooted:' + cacheId);
 function perenual(path, params = {}) {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
   const id = `${path}?${qs}`;  // cache id leaves the key out
-  if (KEY) qs.set('key', KEY);
   return getJSON(`${API}${path}?${qs}`, id);
 }
 
@@ -286,15 +270,16 @@ async function load() {
     setStatus(shown ? `Showing ${shown} plant${shown === 1 ? '' : 's'}.${note}`
       : (query.q ? `No plants called "${query.q}" found. Try a shorter or different name.` : 'No plants found. Try different choices.'), !shown);
   } catch (err) {
-    const blocked = err.message === 'quota' || err.message === 'nokey';
+    const blocked = ['quota', 'nokey', 'offline'].includes(err.message);
     if (blocked && page === 1) {  // fall back to plants saved from earlier searches
       waiting = savedPlants(query); lastPage = page; showBatch();
-      const why = err.message === 'quota' ? "Perenual's daily limit is used up (100 requests a day)" : "The plant database isn't set up here (no Perenual key)";
+      const why = { quota: "Perenual's daily limit is used up (100 requests a day)", nokey: "The plant database isn't set up here (no Perenual key)",
+        offline: "Couldn't reach the plant database" }[err.message];
       const n = results.children.length + waiting.length;
       setStatus(n ? `${why}, so these are ${n} matching plant${n === 1 ? '' : 's'} saved from earlier searches.`
-        : `${why}, and no saved plants match these choices yet. New searches will work again tomorrow.`, true);
+        : `${why}, and no saved plants match these choices yet. ${err.message === 'quota' ? 'New searches will work again tomorrow.' : 'Check your connection and try again.'}`, true);
     } else {
-      setStatus(blocked ? "Perenual's daily limit is used up. More plants will load again tomorrow."
+      setStatus(err.message === 'quota' ? "Perenual's daily limit is used up. More plants will load again tomorrow."
         : "Couldn't reach the plant database. Check your connection and try again.", true);
     }
   } finally {

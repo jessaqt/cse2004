@@ -12,14 +12,14 @@ Plain HTML, CSS and JavaScript. No build step.
 
 The free Perenual plan allows **100 requests a day for the whole site**.
 
-- **Running locally:** put your key in `js/config.js` (it's gitignored):
-  ```js
-  export const PERENUAL_KEY = 'your-key';
-  ```
-  The pages then ask Perenual directly and save answers in your browser.
-- **Live on Cloudflare:** there's no `config.js`. The pages ask `/api/perenual/...` instead, which is
-  `functions/api/perenual/[[path]].js` (run by `worker.js`). That function keeps the key secret and saves every answer once
-  for **all** visitors, so the same search never costs twice.
+All plant lookups go through the live site's Cloudflare Worker (`worker.js` → `functions/api/perenual/[[path]].js`):
+
+1. If the answer is already saved (KV, kept 30 days, shared by everyone), it's sent back for free.
+2. If not, the Worker asks Perenual with the secret key, sends the answer back, and saves it for next time.
+
+Pages running on your computer (`localhost`) use the live Worker too (see `js/plant-api.js`), so local and live
+searches share the same cache. The key lives only in Cloudflare as the `PERENUAL_KEY` secret.
+Each browser also keeps its own copy of answers for 30 days, so repeat searches don't even reach the Worker.
 
 ## Putting it on Cloudflare
 
@@ -55,4 +55,4 @@ echo "PERENUAL_KEY=your-key" > .dev.vars   # gitignored
 npx wrangler dev
 ```
 
-Temporarily rename `js/config.js` while doing this, or the pages will skip the function and call Perenual directly.
+Note: the pages always call the live site (`js/plant-api.js`); to point them at `wrangler dev`, change `LIVE` there while testing.
