@@ -1,0 +1,78 @@
+/* My Garden page. Shared pieces (glass, cards, buttons, popup) come from find.css. */
+
+.g-head {
+  max-width: 1100px; margin: 0 auto; padding: 28px 16px 8px;
+  display: grid; grid-template-columns: 1fr auto; gap: 18px 24px; align-items: end;
+  animation: rise .9s cubic-bezier(.2,.7,.2,1) both;
+}
+.g-head .back { grid-column: 1 / -1; justify-self: start; }
+.g-title { position: relative; }
+.g-title::before { content: ""; position: absolute; inset: -30% -12%; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(1, 14, 26, .55), rgba(1, 14, 26, 0)); }
+.g-head h1 { margin: 18px 0 0; font-size: clamp(56px, 8vw, 104px); line-height: .95; color: #fff;
+  text-shadow: 0 4px 44px rgba(1, 14, 26, .8); }
+.g-head #count:empty { display: none; }
+.g-head #count { margin: 10px 0 0; color: var(--ink-soft); font-size: clamp(16px, 1.5vw, 19px); }
+.find-more { text-decoration: none; border-radius: 999px; padding: 13px 24px; white-space: nowrap; }
+
+main { padding-top: 32px; animation: rise .9s cubic-bezier(.2,.7,.2,1) .12s both; }
+
+/* plant cards */
+.g-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
+.g-card { position: relative; cursor: default; transition: transform .25s, background .25s, border-color .25s, opacity .25s; }
+.g-card .open {
+  all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; width: 100%; height: 100%;
+}
+.g-card .open:focus-visible { outline: 2px solid var(--lotus); outline-offset: -2px; border-radius: 22px; }
+.g-card .txt { flex: 1; display: grid; grid-template-rows: auto auto auto 1fr; align-content: start; }
+.g-card .tags { margin-bottom: 10px; }
+.g-card .added { align-self: end; font-size: 12px; color: rgba(242, 247, 238, .6); }
+.g-card .remove {
+  position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid var(--glass-edge); background: rgba(2, 18, 32, .62); color: var(--ink);
+  font-size: 20px; line-height: 1; cursor: pointer; display: grid; place-items: center;
+  transition: background .2s, border-color .2s, color .2s;
+}
+.g-card .remove:hover { background: var(--lotus); border-color: var(--lotus); color: var(--pond); }
+.g-card.going { opacity: 0; transform: scale(.94); pointer-events: none; }
+.tags .tag-native { background: rgba(244, 163, 191, .18); color: var(--lotus); }
+
+/* empty state */
+.empty { max-width: 560px; margin: 24px auto 0; text-align: center; justify-items: center; padding: 40px 28px; gap: 12px; }
+.empty svg { width: 52px; height: 52px; color: var(--lotus); }
+.empty h2 { margin: 0; font-size: clamp(32px, 4vw, 42px); color: #fff; }
+.empty p { margin: 0 0 8px; color: var(--ink-soft); line-height: 1.55; max-width: 38ch; }
+.empty a { text-decoration: none; border-radius: 999px; padding: 13px 26px; }
+
+/* "Removed … Undo" message */
+.toast {
+  position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 10;
+  transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px);
+  padding: 10px 10px 10px 18px; border-radius: 999px; border: 1px solid var(--glass-edge);
+  background: rgba(16, 52, 78, .95); box-shadow: 0 12px 40px rgba(1, 14, 26, .5);
+  animation: toastIn .3s cubic-bezier(.3,1.3,.5,1);
+}
+.toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast .undo { flex: none; cursor: pointer; border: 0; border-radius: 999px; padding: 7px 14px;
+  background: var(--lotus); color: var(--pond); font-weight: 600; }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%, 12px); } }
+
+/* popup extras */
+#detailBody .tips-btn { margin-top: 4px; }
+#detailBody .hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
+#detailBody .native-note { margin: 8px 0 0; color: var(--lotus); font-size: 14px; }
+
+body.leaving .g-head { transition: opacity .4s, transform .5s; opacity: 0; transform: translateY(-10px); }
+
+@media (max-width: 600px) {
+  .g-head { grid-template-columns: 1fr; text-align: center; padding-top: 18px; }
+  .g-head .back { justify-self: center; }
+  .find-more { justify-self: center; }
+  .g-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .g-card h3 { font-size: 20px; }
+  .g-card .txt { padding: 10px 11px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-head, main, .toast { animation: none; }
+  .g-card { transition: none; }
+}

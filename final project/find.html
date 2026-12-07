@@ -13,12 +13,16 @@
 </head>
 <body>
 <header class="hero">
+  <a class="ghost back" href="index.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    Back to the pond
+  </a>
   <div class="hero-text">
     <h1>Find plants that fit your space</h1>
     <p>Search for a plant you love, match plants to your light and watering, or get surprised by one that grows wild where you live.</p>
     <div class="cta">
       <a class="primary" href="#modes">Start choosing</a>
-      <a class="ghost" href="index.html">Back to the pond</a>
+      <a class="ghost" href="garden.html">My garden</a>
     </div>
   </div>
   <div class="hero-art">
@@ -100,7 +104,7 @@
     </fieldset>
 
     <div class="row">
-      <label class="check"><input type="checkbox" name="petsafe" value="1"> Non-toxic only <small>(skips plants marked poisonous to pets or people)</small></label>
+      <label class="check"><input type="checkbox" name="petsafe" value="1"> Non-toxic only</label>
       <button type="submit" class="primary">Show plants</button>
     </div>
   </form>
@@ -132,6 +136,7 @@
         <div class="cta">
           <button type="button" id="again" class="primary">Another plant</button>
           <button type="button" id="careInfo" class="ghost">Care info</button>
+          <button type="button" id="pickGarden" class="ghost garden-btn" hidden>Add to my garden</button>
         </div>
       </div>
     </div>

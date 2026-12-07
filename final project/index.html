@@ -25,12 +25,12 @@
       </svg>
       <strong>Find Plants</strong>
     </a>
-    <button class="door" type="button" data-dest="My Garden">
+    <a class="door" href="garden.html" data-dest="My Garden">
       <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M22 39V22"/><path d="M22 24c0-6.5-4.5-10.5-11.5-10.5 0 6.5 4.5 10.5 11.5 10.5Z"/><path d="M22 20c0-7 4.5-11 11.5-11 0 7-4.5 11-11.5 11Z"/><path d="M14 39h16"/>
       </svg>
       <strong>My Garden</strong>
-    </button>
+    </a>
   </nav>
 </main>
 
@@ -38,14 +38,14 @@
 
 <script src="js/pond.js"></script>
 <script>
-  // fade the page out before going to Find Plants, so the move feels smooth
-  document.querySelector('.door[href="find.html"]').addEventListener('click', e => {
+  // fade the page out before going to Find Plants or My Garden, so the move feels smooth
+  document.querySelectorAll('a.door').forEach(door => door.addEventListener('click', e => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || e.metaKey || e.ctrlKey) return;
     const href = e.currentTarget.href;
     e.preventDefault();
     document.body.classList.add('leaving');
     setTimeout(() => { location.href = href; }, 550);
-  });
+  }));
   window.addEventListener('pageshow', () => document.body.classList.remove('leaving')); // back button
 </script>
 </body>

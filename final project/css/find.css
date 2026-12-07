@@ -208,3 +208,22 @@ dialog.glass {
 dialog::backdrop { background: rgba(1, 14, 26, .68); -webkit-backdrop-filter: none; backdrop-filter: none; }
 #detailBody .loading { color: var(--ink-soft); }
 .tips-btn { border-radius: 999px; padding: 11px 20px; }
+
+/* "Add to my garden" button (plant popup + native pick) */
+.garden-slot { margin-top: 14px; }
+.garden-btn { border-radius: 999px; padding: 11px 20px; transition: background .2s, border-color .2s, color .2s; }
+.garden-btn.on { border-color: rgba(244, 163, 191, .7); color: var(--lotus); background: rgba(244, 163, 191, .1); }
+.garden-btn .rm { display: none; }
+@media (hover: hover) {
+  .garden-btn.on:hover .is { display: none; }
+  .garden-btn.on:hover .rm { display: inline; }
+}
+
+/* small "Back to the pond" pill (top corner of Find Plants and My Garden) */
+.back {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: inherit; text-decoration: none; border-radius: 999px; padding: 9px 16px 9px 11px; font-size: 15px;
+}
+.back svg { width: 18px; height: 18px; }
+.hero > .back { position: absolute; top: 24px; left: 24px; z-index: 1; }
+@media (max-width: 760px) { .hero { padding-top: 84px; } .hero > .back { left: 16px; top: 16px; } }

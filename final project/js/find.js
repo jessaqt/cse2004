@@ -1,3 +1,5 @@
+import { lightWords, waterWords, plantKey, inGarden, savePlant, removePlant } from './garden-store.js';
+
 const API = 'https://perenual.com/api';
 
 // The key lives in js/config.js (not committed). Without it, only plants saved from earlier searches show.
@@ -195,9 +197,29 @@ function fillPhoto(holder, sci, cls = '') {
   });
 }
 
-// say light and watering the same way the form does
-const lightWords = v => v && ({ 'full shade': 'Low light', 'part shade': 'Medium light', 'part sun/part shade': 'Bright light', 'sun-part shade': 'Bright light', 'full sun': 'Full sun' })[v.toLowerCase()] || v;
-const waterWords = v => v && ({ frequent: 'Water a lot', average: 'Water weekly', minimum: 'Water rarely', none: 'Almost no water' })[v.toLowerCase()] || v;
+/* ---------- my garden ---------- */
+// Turns a button into "Add to my garden" / "In your garden ✓" for whatever plant getPlant() returns.
+function wireGarden(b, getPlant) {
+  b.sync = () => {
+    const p = getPlant(), on = !!p && inGarden(p);
+    b.classList.toggle('on', on);
+    b.innerHTML = on ? '<span class="is">In your garden ✓</span><span class="rm">Remove from garden</span>' : 'Add to my garden';
+  };
+  b.addEventListener('click', () => {
+    const p = getPlant();
+    if (!p) return;
+    if (inGarden(p)) removePlant(plantKey(p));
+    else if (savePlant(p)) keepPhoto(p);
+    b.sync();
+  });
+  b.sync();
+  return b;
+}
+// Perenual photo links stop working after about a day, so swap in a lasting iNaturalist photo.
+function keepPhoto(p) {
+  if (p.photo && !p.photo.includes('perenual.com')) return;
+  inatPhoto(p.sci || p.name || '').then(url => { if (url && inGarden(p)) savePlant({ id: p.id, sci: p.sci, name: p.name, photo: url }); });
+}
 
 function card(p) {
   const b = document.createElement('button');
@@ -313,8 +335,11 @@ let openToken = 0;
 async function openPlant(id, known = {}) {
   const token = ++openToken;  // if another plant is opened meanwhile, ignore this one's late answers
   const header = (name, sci, photo) => `${photo ? `<img src="${esc(photo)}" alt="">` : '<div class="photo-slot"></div>'}
-    <div class="inner"><h2>${esc(name || '')}</h2><p class="sci">${esc(sci || '')}</p><div class="more-info"><p class="loading">Loading details…</p></div></div>`;
-  detailBody.innerHTML = header(known.name, known.sci, known.photo);
+    <div class="inner"><h2>${esc(name || '')}</h2><p class="sci">${esc(sci || '')}</p><div class="garden-slot"></div><div class="more-info"><p class="loading">Loading details…</p></div></div>`;
+  const plant = { id, name: known.name, sci: known.sci, photo: known.photo };
+  const gardenBtn = wireGarden(Object.assign(document.createElement('button'), { type: 'button', className: 'ghost garden-btn' }), () => plant);
+  const showHeader = (...a) => { detailBody.innerHTML = header(...a); detailBody.querySelector('.garden-slot').append(gardenBtn); };
+  showHeader(known.name, known.sci, known.photo);
   dialog.showModal();
   dialog.scrollTop = 0;
   try {
@@ -322,7 +347,13 @@ async function openPlant(id, known = {}) {
     if (token !== openToken) return;
     const name = d.common_name + (clean(d.cultivar) ? ` ‘${d.cultivar}’` : '');
     const sci = list(d.scientific_name).join(', ');
-    if (!known.name) detailBody.innerHTML = header(name, sci, clean(d.default_image?.medium_url));
+    if (!known.name) showHeader(name, sci, clean(d.default_image?.medium_url));
+    Object.assign(plant, {
+      name: plant.name || name, sci: plant.sci || list(d.scientific_name)[0], photo: plant.photo || clean(d.default_image?.medium_url),
+      watering: clean(d.watering), sunlight: list(d.sunlight), cycle: clean(d.cycle), indoor: d.indoor, care: careOf(d),
+      petSafe: d.poisonous_to_pets == null ? null : !d.poisonous_to_pets,
+    });
+    if (inGarden(plant)) { savePlant(plant); keepPhoto(plant); }  // saved before details loaded: fill them in
     const yes = v => v ? 'Yes' : 'No';
     const facts = [
       ['Cycle', clean(d.cycle)], ['Watering', waterWords(clean(d.watering))], ['Light', list(d.sunlight).map(lightWords).join(', ')],
@@ -372,7 +403,8 @@ document.querySelectorAll('.tag').forEach(t => t.addEventListener('click', () =>
 }));
 
 /* ---------- native plants (iNaturalist) ---------- */
-let natives = [], nativePlace = '', shown = new Set();
+let natives = [], nativePlace = '', shown = new Set(), picked = null;
+const pickGarden = wireGarden($('#pickGarden'), () => picked);
 async function loadNative(lat, lon, label) {
   const pick = $('#pick');
   pick.hidden = false; pick.querySelector('.spin').textContent = 'Finding plants that grow wild near you…';
@@ -409,11 +441,16 @@ async function spin() {
   pick.querySelector('.blurb').textContent = '';
   btn.disabled = false;
   pick.dataset.sci = t.name;
+  picked = { name: t.preferred_common_name || t.name, sci: t.name, photo: t.default_photo.medium_url, native: nativePlace };
+  pickGarden.hidden = false; pickGarden.sync();
   try {  // short Wikipedia summary that iNaturalist keeps for each species
     const info = await getJSON(`https://api.inaturalist.org/v1/taxa/${t.id}`, `inat-taxon-${t.id}`);
     const html = info.results?.[0]?.wikipedia_summary || '';
     const text = new DOMParser().parseFromString(html, 'text/html').body.textContent.trim();
-    if (pick.dataset.sci === t.name) pick.querySelector('.blurb').textContent = text.length > 360 ? text.slice(0, 360).replace(/\s\S*$/, '') + '…' : text;
+    if (pick.dataset.sci !== t.name) return;
+    pick.querySelector('.blurb').textContent = text.length > 360 ? text.slice(0, 360).replace(/\s\S*$/, '') + '…' : text;
+    if (text.length > 20) picked.about = pick.querySelector('.blurb').textContent;  // some summaries are just "..."
+    if (inGarden(picked)) savePlant(picked);
   } catch { /* summary is optional */ }
 }
 $('#again').addEventListener('click', spin);
@@ -468,7 +505,7 @@ document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click
 }));
 
 /* ---------- back to home ---------- */
-document.querySelectorAll('a[href="index.html"]').forEach(a => a.addEventListener('click', e => {
+document.querySelectorAll('a[href="index.html"], a[href="garden.html"]').forEach(a => a.addEventListener('click', e => {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || e.metaKey || e.ctrlKey) return;
   e.preventDefault();
   document.body.classList.add('leaving');

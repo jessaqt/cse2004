@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Garden – Rooted</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/find.css"><!-- shared look: glass cards, buttons, popup -->
+<link rel="stylesheet" href="css/garden.css">
+</head>
+<body>
+<header class="g-head">
+  <a class="ghost back" href="index.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    Back to the pond
+  </a>
+  <div class="g-title">
+    <h1>My Garden</h1>
+    <p id="count"></p>
+  </div>
+  <a class="primary find-more" href="find.html">Find more plants</a>
+</header>
+
+<main>
+  <section id="plants" class="grid g-grid" aria-label="Saved plants"></section>
+
+  <section id="empty" class="glass panel empty" hidden>
+    <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 39V22"/><path d="M22 24c0-6.5-4.5-10.5-11.5-10.5 0 6.5 4.5 10.5 11.5 10.5Z"/><path d="M22 20c0-7 4.5-11 11.5-11 0 7-4.5 11-11.5 11Z"/><path d="M14 39h16"/></svg>
+    <h2>Your garden is empty</h2>
+    <p>Find a plant you like and tap “Add to my garden”. It will grow here.</p>
+    <a class="primary" href="find.html">Find plants</a>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" hidden><span></span><button type="button" class="undo">Undo</button></div>
+
+<dialog id="detail" class="glass">
+  <div class="close-wrap"><button class="close" type="button" aria-label="Close">×</button></div>
+  <div id="detailBody"></div>
+</dialog>
+
+<script type="module" src="js/garden.js"></script>
+</body>
+</html>
