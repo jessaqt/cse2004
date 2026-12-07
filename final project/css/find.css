@@ -177,7 +177,7 @@ dialog::backdrop { background: rgba(1, 14, 26, .6); -webkit-backdrop-filter: blu
 .close-wrap { position: sticky; top: 0; height: 0; z-index: 2; }
 .close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%;
   border: 1px solid var(--glass-edge); background: rgba(2, 18, 32, .6); font-size: 22px; line-height: 1; cursor: pointer; }
-#detailBody > img { width: 100%; max-height: 300px; object-fit: cover; display: block; }
+#detailBody > img, #detailBody .photo-wrap > img { width: 100%; max-height: 300px; object-fit: cover; display: block; }
 #detailBody .inner { padding: 18px 22px 24px; }
 #detailBody h2 { margin: 0; font-size: 40px; line-height: 1; text-transform: capitalize; }
 #detailBody .sci { margin: 4px 0 0; font-style: italic; color: var(--ink-soft); }
@@ -209,15 +209,36 @@ dialog::backdrop { background: rgba(1, 14, 26, .68); -webkit-backdrop-filter: no
 #detailBody .loading { color: var(--ink-soft); }
 .tips-btn { border-radius: 999px; padding: 11px 20px; }
 
-/* "Add to my garden" button (plant popup + native pick) */
-.garden-slot { margin-top: 14px; }
-.garden-btn { border-radius: 999px; padding: 11px 20px; transition: background .2s, border-color .2s, color .2s; }
-.garden-btn.on { border-color: rgba(244, 163, 191, .7); color: var(--lotus); background: rgba(244, 163, 191, .1); }
+/* "Add to garden" button: a tag pinned to the bottom-left of the plant photo (popup + native pick) */
+.photo-wrap { position: relative; }
+.garden-btn {
+  --leaf: #8fcf68;
+  display: inline-flex; align-items: center; gap: 9px; cursor: pointer;
+  border-radius: 999px; padding: 5px 16px 5px 5px; font-weight: 600; font-size: 15px; white-space: nowrap;
+  color: #fff; border: 1px solid rgba(236, 250, 244, .35); background: rgba(4, 26, 44, .78);
+  box-shadow: 0 6px 22px rgba(1, 14, 26, .45);
+  transition: background .2s, border-color .2s, color .2s, transform .2s;
+}
+.photo-wrap:has(img) .garden-btn { position: absolute; left: 12px; bottom: 12px; }
+.photo-wrap:not(:has(img)) .garden-btn { margin: 18px 22px 0; }  /* no photo: sit above the name instead */
+.garden-btn i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: var(--leaf); color: var(--pond); transition: background .2s, color .2s, transform .25s; }
+.garden-btn svg { width: 17px; height: 17px; }
+.garden-btn span { display: inline-flex; align-items: center; gap: 9px; }
+.garden-btn:hover { background: rgba(4, 26, 44, .92); border-color: var(--leaf); }
+.garden-btn:hover i { transform: rotate(90deg); }
+.garden-btn.on { background: var(--leaf); border-color: var(--leaf); color: var(--pond); }
+.garden-btn.on i { background: var(--pond); color: var(--leaf); transform: none; }
 .garden-btn .rm { display: none; }
 @media (hover: hover) {
-  .garden-btn.on:hover .is { display: none; }
-  .garden-btn.on:hover .rm { display: inline; }
+  .garden-btn.on:not(.just):hover { background: var(--lotus); border-color: var(--lotus); }
+  .garden-btn.on:not(.just):hover i { color: var(--lotus); }
+  .garden-btn.on:not(.just):hover .is { display: none; }
+  .garden-btn.on:not(.just):hover .rm { display: inline-flex; }
 }
+.garden-btn.pop { animation: gardenPop .45s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes gardenPop { 40% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .garden-btn.pop { animation: none; } .garden-btn:hover i { transform: none; } }
 
 /* small "Back to the pond" pill (top corner of Find Plants and My Garden) */
 .back {

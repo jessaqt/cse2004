@@ -40,3 +40,14 @@ export function restorePlant(plant, index = 0) {
   plants.splice(index, 0, plant);
   return write(plants);
 }
+
+// change some fields of a saved plant (watering log, notes, …)
+export function updatePlant(key, fields) {
+  const plants = getGarden(), p = plants.find(g => g.key === key);
+  if (!p) return false;
+  Object.assign(p, fields);
+  return write(plants);
+}
+
+// roughly how many days between waterings, from Perenual's watering word
+export const waterEvery = p => ({ frequent: 3, average: 7, minimum: 14, none: 30 })[String(p.watering || '').toLowerCase()] || null;

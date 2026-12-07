@@ -1,3 +1,5 @@
 js/config.js
 .DS_Store
 .claude
+.dev.vars
+.wrangler/

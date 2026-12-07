@@ -1,10 +1,11 @@
 import { lightWords, waterWords, plantKey, inGarden, savePlant, removePlant } from './garden-store.js';
 
-const API = 'https://perenual.com/api';
-
-// The key lives in js/config.js (not committed). Without it, only plants saved from earlier searches show.
+// Local: the key lives in js/config.js (not committed) and the page asks Perenual directly.
+// Live on Cloudflare there's no config.js, so the page asks our function (functions/api/perenual),
+// which adds the secret key and shares saved answers between all visitors.
 let KEY = '';
-try { ({ PERENUAL_KEY: KEY } = await import('./config.js')); } catch { /* no config.js yet */ }
+try { ({ PERENUAL_KEY: KEY } = await import('./config.js')); } catch { /* no config.js: use the Cloudflare function */ }
+const API = KEY ? 'https://perenual.com/api' : '/api/perenual';
 
 const $ = s => document.querySelector(s);
 const form = $('#prefs'), results = $('#results'), statusEl = $('#status'), more = $('#more');
@@ -60,12 +61,10 @@ async function getJSON(url, cacheId) {
   const ck = cacheId && 'rooted:' + cacheId;
   const saved = ck && readSaved(ck);
   if (saved) return saved;
-  if (url.startsWith(API)) {
-    if (!KEY) throw new Error('nokey');
-    countPerenualRequest();
-  }
+  if (KEY && url.startsWith(API)) countPerenualRequest();
   const res = await fetch(url);
   if (res.status === 429) throw new Error('quota');
+  if (!KEY && url.startsWith(API) && (res.status === 404 || res.status === 503)) throw new Error('nokey');  // function missing or has no key
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   if (ck) save(ck, data);
@@ -75,7 +74,7 @@ const isSaved = cacheId => !!readSaved('rooted:' + cacheId);
 function perenual(path, params = {}) {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
   const id = `${path}?${qs}`;  // cache id leaves the key out
-  qs.set('key', KEY);
+  if (KEY) qs.set('key', KEY);
   return getJSON(`${API}${path}?${qs}`, id);
 }
 
@@ -198,20 +197,26 @@ function fillPhoto(holder, sci, cls = '') {
 }
 
 /* ---------- my garden ---------- */
+const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const PLUS = icon('<path d="M12 6v12M6 12h12"/>');
+const CHECK = icon('<path d="m5 12.5 4.5 4.5L19 7.5"/>');
+const CROSS = icon('<path d="M7 7l10 10M17 7 7 17"/>');
 // Turns a button into "Add to my garden" / "In your garden ✓" for whatever plant getPlant() returns.
 function wireGarden(b, getPlant) {
   b.sync = () => {
     const p = getPlant(), on = !!p && inGarden(p);
     b.classList.toggle('on', on);
-    b.innerHTML = on ? '<span class="is">In your garden ✓</span><span class="rm">Remove from garden</span>' : 'Add to my garden';
+    b.innerHTML = on ? `<span class="is"><i>${CHECK}</i>In your garden</span><span class="rm"><i>${CROSS}</i>Remove</span>` : `<i>${PLUS}</i>Add to garden`;
+    b.setAttribute('aria-label', on ? 'In your garden. Click to remove' : 'Add to my garden');
   };
   b.addEventListener('click', () => {
     const p = getPlant();
     if (!p) return;
     if (inGarden(p)) removePlant(plantKey(p));
-    else if (savePlant(p)) keepPhoto(p);
+    else if (savePlant(p)) { keepPhoto(p); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop', 'just'); }  // little bounce when added; "just" keeps "Remove" hidden until the mouse leaves
     b.sync();
   });
+  b.addEventListener('mouseleave', () => b.classList.remove('just'));
   b.sync();
   return b;
 }
@@ -284,7 +289,7 @@ async function load() {
     const blocked = err.message === 'quota' || err.message === 'nokey';
     if (blocked && page === 1) {  // fall back to plants saved from earlier searches
       waiting = savedPlants(query); lastPage = page; showBatch();
-      const why = err.message === 'quota' ? "Perenual's daily limit is used up (100 requests a day)" : 'No Perenual key was found in js/config.js';
+      const why = err.message === 'quota' ? "Perenual's daily limit is used up (100 requests a day)" : "The plant database isn't set up here (no Perenual key)";
       const n = results.children.length + waiting.length;
       setStatus(n ? `${why}, so these are ${n} matching plant${n === 1 ? '' : 's'} saved from earlier searches.`
         : `${why}, and no saved plants match these choices yet. New searches will work again tomorrow.`, true);
@@ -334,11 +339,11 @@ more.addEventListener('click', () => {
 let openToken = 0;
 async function openPlant(id, known = {}) {
   const token = ++openToken;  // if another plant is opened meanwhile, ignore this one's late answers
-  const header = (name, sci, photo) => `${photo ? `<img src="${esc(photo)}" alt="">` : '<div class="photo-slot"></div>'}
-    <div class="inner"><h2>${esc(name || '')}</h2><p class="sci">${esc(sci || '')}</p><div class="garden-slot"></div><div class="more-info"><p class="loading">Loading details…</p></div></div>`;
+  const header = (name, sci, photo) => `<div class="photo-wrap">${photo ? `<img src="${esc(photo)}" alt="">` : '<div class="photo-slot"></div>'}</div>
+    <div class="inner"><h2>${esc(name || '')}</h2><p class="sci">${esc(sci || '')}</p><div class="more-info"><p class="loading">Loading details…</p></div></div>`;
   const plant = { id, name: known.name, sci: known.sci, photo: known.photo };
-  const gardenBtn = wireGarden(Object.assign(document.createElement('button'), { type: 'button', className: 'ghost garden-btn' }), () => plant);
-  const showHeader = (...a) => { detailBody.innerHTML = header(...a); detailBody.querySelector('.garden-slot').append(gardenBtn); };
+  const gardenBtn = wireGarden(Object.assign(document.createElement('button'), { type: 'button', className: 'garden-btn' }), () => plant);
+  const showHeader = (...a) => { detailBody.innerHTML = header(...a); detailBody.querySelector('.photo-wrap').append(gardenBtn); };
   showHeader(known.name, known.sci, known.photo);
   dialog.showModal();
   dialog.scrollTop = 0;
@@ -436,12 +441,13 @@ async function spin() {
   name.textContent = t.preferred_common_name || t.name;
   pick.querySelector('i').textContent = t.name;
   pick.querySelector('.seen').textContent = `Native near ${nativePlace} · spotted ${r.count.toLocaleString()} times by iNaturalist users`;
-  pick.querySelector('.pick-img').innerHTML = `<img src="${esc(t.default_photo.medium_url)}" alt="${esc(t.preferred_common_name || t.name)}">` +
+  pick.querySelector('.pick-img').innerHTML = `<div class="photo-wrap"><img src="${esc(t.default_photo.medium_url)}" alt="${esc(t.preferred_common_name || t.name)}"></div>` +
     `<small>${esc(t.default_photo.attribution)}</small>`;
   pick.querySelector('.blurb').textContent = '';
   btn.disabled = false;
   pick.dataset.sci = t.name;
   picked = { name: t.preferred_common_name || t.name, sci: t.name, photo: t.default_photo.medium_url, native: nativePlace };
+  pick.querySelector('.photo-wrap').append(pickGarden);  // the button sits on the photo
   pickGarden.hidden = false; pickGarden.sync();
   try {  // short Wikipedia summary that iNaturalist keeps for each species
     const info = await getJSON(`https://api.inaturalist.org/v1/taxa/${t.id}`, `inat-taxon-${t.id}`);

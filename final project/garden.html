@@ -21,7 +21,6 @@
     <h1>My Garden</h1>
     <p id="count"></p>
   </div>
-  <a class="primary find-more" href="find.html">Find more plants</a>
 </header>
 
 <main>
@@ -40,6 +39,17 @@
 <dialog id="detail" class="glass">
   <div class="close-wrap"><button class="close" type="button" aria-label="Close">×</button></div>
   <div id="detailBody"></div>
+  <div id="viewer" class="viewer" hidden>
+    <img alt="">
+    <div class="v-bar">
+      <input type="date" aria-label="Date this photo was taken">
+      <span class="v-count"></span>
+      <button type="button" class="v-delete">Delete</button>
+      <button type="button" class="v-close" aria-label="Close photo">×</button>
+    </div>
+    <button type="button" class="prev" aria-label="Earlier photo">‹</button>
+    <button type="button" class="next" aria-label="Later photo">›</button>
+  </div>
 </dialog>
 
 <script type="module" src="js/garden.js"></script>

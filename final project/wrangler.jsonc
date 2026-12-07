@@ -1,0 +1,8 @@
+// Cloudflare Worker settings (used by "Create application → From Git repository").
+// The site's files are served as static assets; anything under /api/perenual/ goes to worker.js.
+{
+  "name": "rooted",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "." }
+}
