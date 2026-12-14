@@ -449,10 +449,15 @@ async function spin() {
   try {  // short Wikipedia summary that iNaturalist keeps for each species
     const info = await getJSON(`https://api.inaturalist.org/v1/taxa/${t.id}`, `inat-taxon-${t.id}`);
     const html = info.results?.[0]?.wikipedia_summary || '';
-    const text = new DOMParser().parseFromString(html, 'text/html').body.textContent.trim();
+    let text = new DOMParser().parseFromString(html, 'text/html').body.textContent.trim();
+    if (text.replace(/[.\s…]/g, '').length < 20) {  // iNaturalist sometimes only has "..." here: ask Wikipedia itself
+      const page = decodeURIComponent((info.results?.[0]?.wikipedia_url || '').split('/wiki/')[1] || t.name).replace(/ /g, '_');
+      const wiki = await getJSON(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(page)}`, `wiki-${page}`).catch(() => null);
+      text = wiki?.type === 'standard' ? (wiki.extract || '').trim() : '';
+    }
     if (pick.dataset.sci !== t.name) return;
     pick.querySelector('.blurb').textContent = text.length > 360 ? text.slice(0, 360).replace(/\s\S*$/, '') + '…' : text;
-    if (text.length > 20) picked.about = pick.querySelector('.blurb').textContent;  // some summaries are just "..."
+    if (text.length > 20) picked.about = pick.querySelector('.blurb').textContent;
     if (inGarden(picked)) savePlant(picked);
   } catch { /* summary is optional */ }
 }
