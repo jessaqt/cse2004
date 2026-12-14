@@ -4,7 +4,7 @@ import { onRequestGet } from './functions/api/perenual/[[path]].js';
 const PREFIX = '/api/perenual/';
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
-// CORS for localhost → shared live cache
+// CORS for localhost 
 function allowLocal(request, response) {
   const origin = request.headers.get('Origin') || '';
   if (!LOCAL.test(origin)) return response;

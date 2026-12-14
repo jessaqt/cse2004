@@ -1,5 +1,4 @@
 # files that are part of the project but shouldn't be served as web pages
-.dev.vars
 .wrangler
 .git*
 .assetsignore
@@ -8,4 +7,3 @@ worker.js
 functions
 README.md
 js/config.js
-.claude

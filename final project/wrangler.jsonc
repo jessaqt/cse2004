@@ -1,10 +1,9 @@
-// Cloudflare Worker settings (used by "Create application → From Git repository").
+// Cloudflare Worker setting
 // The site's files are served as static assets; anything under /api/perenual/ goes to worker.js.
 {
   "name": "rooted",
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "." },
-  // shared plant answers, kept 30 days for every visitor (KV namespace "rooted-plants")
   "kv_namespaces": [{ "binding": "PLANT_CACHE", "id": "522253433d274f5583031004de43eb44" }]
 }

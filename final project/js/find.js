@@ -18,8 +18,9 @@ function setStatus(msg, warn = false) { statusEl.textContent = msg; statusEl.cla
 
 /* ---------- cache ---------- */
 const KEEP_DAYS = 30, PHOTO_HOURS = 20;
+const ourCopy = url => String(url || '').includes('/api/perenual/img/');  // a Perenual photo the Worker saved a copy of
 const dropPhotos = data => {
-  (Array.isArray(data?.data) ? data.data : [data]).forEach(p => { if (p && 'default_image' in p && !p.default_image?.ours) p.default_image = null; });  // our own photos never expire
+  (Array.isArray(data?.data) ? data.data : [data]).forEach(p => { if (p && 'default_image' in p && !p.default_image?.ours && !ourCopy(p.default_image?.medium_url)) p.default_image = null; });  // our own photos and saved copies never expire
   return data;
 };
 function readSaved(ck) {
@@ -208,8 +209,19 @@ function wireGarden(b, getPlant) {
 }
 // Perenual photos expire ~24h — replace with iNat.
 function keepPhoto(p) {
-  if (p.photo && !p.photo.includes('perenual.com')) return;
-  inatPhoto(p.sci || p.name || '').then(url => { if (url && inGarden(p)) savePlant({ id: p.id, sci: p.sci, name: p.name, photo: url }); });
+  const swap = () => inatPhoto(p.sci || p.name || '').then(url => { if (url && inGarden(p)) savePlant({ id: p.id, sci: p.sci, name: p.name, photo: url }); });
+  if (ourCopy(p.photo)) { const t = new Image(); t.onerror = swap; t.src = p.photo; return; }  // permanent copy: keep it if it loads
+  if (!p.photo || p.photo.includes('perenual')) swap();  // raw Perenual links expire after a day
+}
+// a photo that fails to load (e.g. a copy the Worker never got to save) falls back to iNaturalist
+function photoFallback(img, sci) {
+  img?.addEventListener('error', () => {
+    const slot = document.createElement('div');
+    slot.className = img.closest('.card') ? 'noimg' : 'photo-slot';
+    if (slot.className === 'noimg') slot.innerHTML = LEAF;
+    img.replaceWith(slot);
+    if (sci) fillPhoto(slot, sci);
+  }, { once: true });
 }
 
 function card(p) {
@@ -223,6 +235,7 @@ function card(p) {
     <div class="txt"><h3>${esc(name)}</h3><i>${esc(list(p.scientific_name)[0])}</i>
     ${tags.length ? `<div class="tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}</div>`;
   if (!img) fillPhoto(b.querySelector('.noimg'), list(p.scientific_name)[0] || p.common_name);
+  else photoFallback(b.querySelector('img'), list(p.scientific_name)[0] || p.common_name);
   b.addEventListener('click', () => openPlant(p.id, { name, sci: list(p.scientific_name)[0], photo: b.querySelector('img')?.src,
     watering: clean(p.watering), sunlight: list(p.sunlight), cycle: clean(p.cycle) }));
   return b;
@@ -331,7 +344,7 @@ async function openPlant(id, known = {}) {
     <div class="inner"><h2>${esc(name || '')}</h2><p class="sci">${esc(sci || '')}</p><div class="more-info"><p class="loading">Loading details…</p></div></div>`;
   const plant = { id, name: known.name, sci: known.sci, photo: known.photo, watering: known.watering, sunlight: known.sunlight, cycle: known.cycle };
   const gardenBtn = wireGarden(Object.assign(document.createElement('button'), { type: 'button', className: 'garden-btn' }), () => plant);
-  const showHeader = (...a) => { detailBody.innerHTML = header(...a); detailBody.querySelector('.photo-wrap').append(gardenBtn); };
+  const showHeader = (...a) => { detailBody.innerHTML = header(...a); detailBody.querySelector('.photo-wrap').append(gardenBtn); photoFallback(detailBody.querySelector('.photo-wrap > img'), a[1]); };
   showHeader(known.name, known.sci, known.photo);
   dialog.showModal();
   dialog.scrollTop = 0;
