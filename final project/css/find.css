@@ -12,8 +12,13 @@ body {
 body { position: relative; }
 body::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: url("../assets/pads.webp") top center / max(100%, 1100px) auto repeat-y;
+  /* Safari-safe bg sizing (no max()); effective min width 1100px */
+  background-image: url("../assets/pads.webp");
+  background-position: top center;
+  background-repeat: repeat-y;
+  background-size: 100% auto;
 }
+@media (max-width: 1100px) { body::before { background-size: 1100px auto; } }
 h1, h2, h3, .home { font-family: "Cormorant Garamond", "Iowan Old Style", Georgia, serif; font-weight: 400; }
 
 .glass {

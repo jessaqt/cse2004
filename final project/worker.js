@@ -1,11 +1,10 @@
-// Worker entry: serve the site's files, and send /api/perenual/... to the Perenual proxy
-// (the same code Cloudflare Pages would run from the functions folder).
+// Static assets + /api/perenual proxy (same as Pages functions/).
 import { onRequestGet } from './functions/api/perenual/[[path]].js';
 
 const PREFIX = '/api/perenual/';
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
-// let the site running on your own computer (localhost) use the same shared cache
+// CORS for localhost → shared live cache
 function allowLocal(request, response) {
   const origin = request.headers.get('Origin') || '';
   if (!LOCAL.test(origin)) return response;

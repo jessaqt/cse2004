@@ -1,5 +1,4 @@
-// My Garden storage, shared by find.js and garden.js.
-// Lives under its own key (not "rooted:...") so the API cache cleanup in find.js never deletes it.
+// Garden list (find.js + garden.js). Key rooted-garden — separate from rooted: API cache.
 const KEY = 'rooted-garden';
 
 // say light and watering the same way the preferences form does

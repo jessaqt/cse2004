@@ -1,6 +1,4 @@
-// Your own growth photos, kept in the browser's IndexedDB (it holds far more than localStorage).
-// Stored as raw bytes (not a Blob), because Safari can't always show Blobs read back from IndexedDB.
-// Each photo: { id, plant (garden key), data, type, taken (ms) }; reading adds a ready-to-use .blob.
+// Growth photos in IndexedDB (bytes, not Blob — Safari). { id, plant, data, type, taken }; reads add .blob.
 const DB = 'rooted-photos', STORE = 'photos';
 let opening;
 function db() {

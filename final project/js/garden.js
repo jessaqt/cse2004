@@ -14,7 +14,7 @@ const day = iso => iso ? new Date(iso).toLocaleDateString(undefined, { month: 's
 const DROP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5s6 6.4 6 10.9a6 6 0 0 1-12 0c0-4.5 6-10.9 6-10.9Z"/></svg>';
 
 /* ---------- watering ---------- */
-// whole calendar days since a date (0 = today), so "watered last night" counts as yesterday
+// Calendar days between dates (0 = same day)
 const daysBetween = (from, to) => {
   const a = new Date(from), b = new Date(to);
   return Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
@@ -39,7 +39,7 @@ function waterStatus(p) {
   return { due: false, text: n === 0 ? 'Watered today' : n === 1 ? 'Watered yesterday' : `Watered ${n} days ago` };
 }
 
-// Perenual answers that Find Plants already saved (same "rooted:" cache), so opening a plant here costs nothing
+// rooted: cache from Find Plants — no extra API calls
 function cached(path) {
   try { return JSON.parse(localStorage.getItem('rooted:' + path))?.data || null; } catch { return null; }
 }
@@ -84,7 +84,7 @@ function render() {
     : '';
 }
 
-// get a lasting photo from iNaturalist (falls back to the genus) and remember it in the garden
+// iNat photo (genus fallback) → save on plant
 async function refreshPhoto(p, el) {
   const name = (p.sci || '').replace(/'.*?'/g, '').replace(/\s+(var\.|subsp\.|ssp\.|f\.)\s.*$/, '').trim();
   if (!name) return;
@@ -124,9 +124,10 @@ function remove(p, el) {
 }
 
 /* ---------- your plant popup ---------- */
-// All about your own plant: how long you've had it, watering, notes. Care basics come from what was saved
-// with the plant plus any cached Perenual answers; Perenual is only asked if you press "Load care tips".
+// Popup: ownership, watering, notes; care from saved data + cache (fillCareInfo if missing).
+let openKey = null;  // which plant the popup is showing
 function openPlant(p) {
+  openKey = p.key;
   const d = p.id ? cached(`/v2/species/details/${p.id}?`) : null;
   const yes = v => v ? 'Yes' : 'No';
   const pick = (a, b) => a ?? b;
@@ -149,10 +150,10 @@ function openPlant(p) {
           <textarea rows="3" placeholder="Where it lives, when you repotted it, how it's doing…">${esc(p.notes || '')}</textarea></label>
         <div class="growth"><span class="label">Growth photos</span><div class="strip"></div></div>
       </section>
+      <p class="hint care-lookup" hidden>Looking up watering and light…</p>
       ${facts.length ? `<h3 class="sub">Care basics</h3><dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
       <div class="guide"></div></div>`;
-  dialog.showModal();
-  dialog.scrollTop = 0;
+  if (!dialog.open) { dialog.showModal(); dialog.scrollTop = 0; }  // already open: just refreshed with new info
 
   // how long you've had it + watering
   const stats = detailBody.querySelector('.stats'), waterBtn = detailBody.querySelector('.water-btn');
@@ -162,9 +163,9 @@ function openPlant(p) {
       <div class="since"><span>Had it since</span>
         <b><button type="button" class="edit-day" title="Change the date">${esc(fullDay(p.added))}${PENCIL}</button>
         <input type="date" value="${inputDay(new Date(p.added))}" max="${inputDay(new Date())}" aria-label="Date you got this plant" hidden></b></div>
-      <div><span>Last watered</span><b>${last ? ago(daysSince(last)) : 'Not yet'}</b>${last ? `<small>${esc(day(last))}</small>` : ''}</div>
+      <div><span>Last watered</span><b>${last ? ago(daysSince(last)) : '—'}</b>${last ? `<small>${esc(day(last))}</small>` : ''}</div>
       <div class="${due <= 0 ? 'due' : ''}"><span>Next water</span><b>${due <= 0 ? 'Now' : due === 1 ? 'Tomorrow' : `In ${due} days`}</b>
-        <small>${every ? `about every ${every} days` : 'check the soil weekly'}</small></div>`;
+        <small>${every ? `about every ${every} days` : 'about weekly, when the top inch of soil feels dry'}</small></div>`;
     const today = last && daysSince(last) === 0;
     waterBtn.classList.toggle('on', !!today);
     waterBtn.innerHTML = today ? `${DROP}Watered today ✓` : `${DROP}I watered it today`;
@@ -207,10 +208,12 @@ function openPlant(p) {
     noteTimer = setTimeout(() => { p.notes = e.target.value; updatePlant(p.key, { notes: p.notes }); }, 300);
   });
 
+  fillCareInfo(p);
+
   const guideBox = detailBody.querySelector('.guide');
-  if (!p.id) return;  // native picks have no Perenual care guide
+  if (!p.id) return;  // no Perenual match (yet), so no care guide
   const tipsPath = `/species-care-guide-list?species_id=${p.id}`;
-  // care tips stay folded away behind a button; opening saved tips is free, new ones cost 1 request
+  // Care tips behind a button; shared cache or Perenual
   const showTips = data => {
     const guide = data?.data?.[0]?.section || [];
     guideBox.innerHTML = `<button type="button" class="ghost tips-btn" aria-expanded="true">Hide care tips</button>
@@ -225,17 +228,62 @@ function openPlant(p) {
   };
   const saved = cached(tipsPath);
   guideBox.innerHTML = saved ? '<button type="button" class="ghost tips-btn" aria-expanded="false">Show care tips</button>'
-    : `<button type="button" class="ghost tips-btn">Load care tips</button>
-    <p class="hint">Uses 1 of today's 100 plant-database lookups.</p>`;
+    : '<button type="button" class="ghost tips-btn">Load care tips</button>';
   guideBox.querySelector('button').addEventListener('click', async () => {
     if (saved) return showTips(saved);
     guideBox.innerHTML = '<p class="loading">Loading care tips…</p>';
     try { showTips(await askPerenual(tipsPath)); }
     catch (err) {
       guideBox.innerHTML = `<p class="loading">${err.message === 'quota' ? "Perenual's daily limit is used up; try again tomorrow."
+        : err.message === 'locked' ? "Care tips for this plant aren't included in Perenual's free plan."
         : err.message === 'nokey' ? "The plant database isn't set up here (no Perenual key)." : "Couldn't load care tips. Check your connection."}</p>`;
     }
   });
+}
+
+/* ---------- fill in missing care info ---------- */
+// iNat-only or early saves: one Perenual lookup via shared cache (id or scientific name).
+const RETRY_DAYS = 7;  // if Perenual has nothing (or hides it on the free plan), don't ask again for a week
+const careFrom = d => {
+  const care = clean(d?.care_level)?.toLowerCase();
+  return {
+    watering: clean(d?.watering), sunlight: list(d?.sunlight), cycle: clean(d?.cycle), indoor: d?.indoor ?? null,
+    care: care === 'moderate' ? 'medium' : care, petSafe: d?.poisonous_to_pets == null ? null : !d.poisonous_to_pets,
+  };
+};
+const ask = path => Promise.resolve(cached(path) || askPerenual(path));  // browser copy first, then the shared cache
+
+async function fillCareInfo(p) {
+  if (p.watering || (p.lookedUp && Date.now() - p.lookedUp < RETRY_DAYS * 864e5) || (!p.id && !p.sci)) return;
+  const note = detailBody.querySelector('.care-lookup');
+  if (note) note.hidden = false;
+  try {
+    let id = p.id, item = null;
+    // the search list (free for every plant) has watering and light, even when details are paid-only
+    const findItem = async () => {
+      const name = p.sci || p.name, want = String(p.sci || '').toLowerCase();
+      if (!name) return null;
+      const r = await ask(`/v2/species-list?${new URLSearchParams({ q: name })}`);
+      return (r.data || []).find(x => (id && x.id === id) ||
+        (want && list(x.scientific_name).some(n => { n = n.toLowerCase(); return n === want || n.startsWith(want + ' '); }))) || null;
+    };
+    if (!id) { item = await findItem(); id = item?.id; }  // find the same species by its scientific name (cultivars count too)
+    let d = null;
+    if (id) {
+      try { d = await ask(`/v2/species/details/${id}?`); }
+      catch (err) { if (err.message !== 'locked') throw err; d = item || await findItem(); }  // not on the free plan
+    }
+    const found = id ? { id, ...careFrom(d) } : {};
+    const fields = Object.fromEntries(Object.entries(found).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
+    fields.lookedUp = Date.now();
+    Object.assign(p, fields);
+    updatePlant(p.key, fields);
+    // show it, unless you've moved on to another plant or are typing a note
+    if (dialog.open && openKey === p.key && document.activeElement?.tagName !== 'TEXTAREA') openPlant(p);
+    else if (note) note.hidden = true;
+  } catch {  // daily limit or offline: just try again next time
+    if (note) note.hidden = true;
+  }
 }
 
 /* ---------- growth photos ---------- */
@@ -340,7 +388,8 @@ function cleanPhotos() { deletePhotosExcept(getGarden().map(g => g.key)).catch((
 // one Perenual request, saved in the same cache Find Plants uses
 async function askPerenual(path) {
   const res = await fetch(`${API}${path}`);
-  if (res.status === 429) throw new Error('quota');
+  if (res.status === 403) throw new Error('locked');
+  if (res.status === 429) throw new Error(/upgrade/i.test(await res.text().catch(() => '')) ? 'locked' : 'quota');
   if (res.status === 404 || res.status === 503) throw new Error('nokey');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();

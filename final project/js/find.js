@@ -1,5 +1,5 @@
 import { lightWords, waterWords, plantKey, inGarden, savePlant, removePlant } from './garden-store.js';
-import { PLANT_API as API } from './plant-api.js';  // the live site's shared, key-holding cache (also used locally)
+import { PLANT_API as API } from './plant-api.js';  // shared Perenual proxy (live + localhost)
 
 const $ = s => document.querySelector(s);
 const form = $('#prefs'), results = $('#results'), statusEl = $('#status'), more = $('#more');
@@ -10,7 +10,7 @@ const LEAF = '<svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-
 
 /* ---------- small helpers ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-// Free Perenual keys get "Upgrade Plans…" text or an upgrade_access.jpg picture instead of some values; treat those as missing.
+// Free-plan Perenual may return upgrade text/images — treat as missing.
 const clean = v => (typeof v === 'string' && (v.includes('Upgrade Plans') || v.includes('upgrade_access'))) ? null : v;
 const list = v => (Array.isArray(v) ? v : v ? [v] : []).map(clean).filter(Boolean);
 const careOf = d => { const c = clean(d?.care_level)?.toLowerCase(); return c === 'moderate' ? 'medium' : c; };
@@ -19,7 +19,7 @@ function setStatus(msg, warn = false) { statusEl.textContent = msg; statusEl.cla
 /* ---------- cache ---------- */
 const KEEP_DAYS = 30, PHOTO_HOURS = 20;
 const dropPhotos = data => {
-  (Array.isArray(data?.data) ? data.data : [data]).forEach(p => { if (p && 'default_image' in p) p.default_image = null; });
+  (Array.isArray(data?.data) ? data.data : [data]).forEach(p => { if (p && 'default_image' in p && !p.default_image?.ours) p.default_image = null; });  // our own photos never expire
   return data;
 };
 function readSaved(ck) {
@@ -48,7 +48,8 @@ async function getJSON(url, cacheId) {
   const saved = ck && readSaved(ck);
   if (saved) return saved;
   const res = await fetch(url).catch(() => { throw new Error('offline'); });  // no internet, or the live site can't be reached
-  if (res.status === 429) throw new Error('quota');
+  if (res.status === 403) throw new Error('locked');  // the Worker says: not on Perenual's free plan
+  if (res.status === 429) throw new Error(/upgrade/i.test(await res.text().catch(() => '')) ? 'locked' : 'quota');  // 429 + "Please Upgrade Plan" = not on the free plan
   if (url.startsWith(API) && (res.status === 404 || res.status === 503)) throw new Error('nokey');  // Worker missing or has no key
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
@@ -64,11 +65,13 @@ function perenual(path, params = {}) {
 
 /* ---------- plant data ---------- */
 const search = params => perenual('/v2/species-list', params);
+// Plants above #3000 aren't on Perenual's free plan. The Worker answers those from its built-in list,
+// or says "locked" (403) without spending a request, so the page just asks it.
 const details = id => perenual(`/v2/species/details/${id}`);
 
-// When Perenual can't be asked (daily limit used up, or no key), search the plants
-// saved from earlier searches instead, using the same choices.
-const SUN_WORDS = { full_shade: ['full shade'], part_shade: ['part shade'], 'sun-part_shade': ['sun-part shade', 'part sun/part shade', 'part sun'], full_sun: ['full sun'] };
+// Quota or no key: reuse plants saved from earlier searches (same filters).
+// Perenual's docs say "sun-part_shade" for bright light, but it returns almost nothing; "part_sun" is what works
+const SUN_WORDS = { full_shade: ['full shade'], part_shade: ['part shade'], part_sun: ['part sun/part shade', 'part sun', 'sun-part shade'], full_sun: ['full sun'] };
 function savedPlants(q) {
   const lists = [], info = new Map(), toxic = new Set();
   for (const k of Object.keys(localStorage)) {
@@ -160,8 +163,7 @@ $('#findCity').addEventListener('click', lookUpCity);
 $('#city').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lookUpCity(); } });
 
 /* ---------- results ---------- */
-// iNaturalist photo for a scientific name. Some species have no photo there (or go by a newer
-// name), so fall back to a photo of the genus, e.g. any Sansevieria for "Sansevieria patens".
+// iNat photo by scientific name; fall back to genus if species missing or renamed.
 async function inatPhoto(sci) {
   const name = sci.replace(/'.*?'/g, '').replace(/\s+(var\.|subsp\.|ssp\.|f\.)\s.*$/, '').trim();  // drop cultivars and varieties
   if (!name) return null;
@@ -185,7 +187,7 @@ const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const PLUS = icon('<path d="M12 6v12M6 12h12"/>');
 const CHECK = icon('<path d="m5 12.5 4.5 4.5L19 7.5"/>');
 const CROSS = icon('<path d="M7 7l10 10M17 7 7 17"/>');
-// Turns a button into "Add to my garden" / "In your garden ✓" for whatever plant getPlant() returns.
+// Add/remove garden toggle for getPlant().
 function wireGarden(b, getPlant) {
   b.sync = () => {
     const p = getPlant(), on = !!p && inGarden(p);
@@ -204,7 +206,7 @@ function wireGarden(b, getPlant) {
   b.sync();
   return b;
 }
-// Perenual photo links stop working after about a day, so swap in a lasting iNaturalist photo.
+// Perenual photos expire ~24h — replace with iNat.
 function keepPhoto(p) {
   if (p.photo && !p.photo.includes('perenual.com')) return;
   inatPhoto(p.sci || p.name || '').then(url => { if (url && inGarden(p)) savePlant({ id: p.id, sci: p.sci, name: p.name, photo: url }); });
@@ -221,7 +223,8 @@ function card(p) {
     <div class="txt"><h3>${esc(name)}</h3><i>${esc(list(p.scientific_name)[0])}</i>
     ${tags.length ? `<div class="tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}</div>`;
   if (!img) fillPhoto(b.querySelector('.noimg'), list(p.scientific_name)[0] || p.common_name);
-  b.addEventListener('click', () => openPlant(p.id, { name, sci: list(p.scientific_name)[0], photo: b.querySelector('img')?.src }));
+  b.addEventListener('click', () => openPlant(p.id, { name, sci: list(p.scientific_name)[0], photo: b.querySelector('img')?.src,
+    watering: clean(p.watering), sunlight: list(p.sunlight), cycle: clean(p.cycle) }));
   return b;
 }
 
@@ -326,7 +329,7 @@ async function openPlant(id, known = {}) {
   const token = ++openToken;  // if another plant is opened meanwhile, ignore this one's late answers
   const header = (name, sci, photo) => `<div class="photo-wrap">${photo ? `<img src="${esc(photo)}" alt="">` : '<div class="photo-slot"></div>'}</div>
     <div class="inner"><h2>${esc(name || '')}</h2><p class="sci">${esc(sci || '')}</p><div class="more-info"><p class="loading">Loading details…</p></div></div>`;
-  const plant = { id, name: known.name, sci: known.sci, photo: known.photo };
+  const plant = { id, name: known.name, sci: known.sci, photo: known.photo, watering: known.watering, sunlight: known.sunlight, cycle: known.cycle };
   const gardenBtn = wireGarden(Object.assign(document.createElement('button'), { type: 'button', className: 'garden-btn' }), () => plant);
   const showHeader = (...a) => { detailBody.innerHTML = header(...a); detailBody.querySelector('.photo-wrap').append(gardenBtn); };
   showHeader(known.name, known.sci, known.photo);
@@ -368,7 +371,8 @@ async function openPlant(id, known = {}) {
         guideBox.innerHTML = guide.length ? guide.map(g => `<h3>${esc(g.type)}</h3><p>${esc(g.description)}</p>`).join('')
           : '<p class="loading">No extra care tips for this plant.</p>';
       }).catch(err => {
-        if (token === openToken) guideBox.innerHTML = `<p class="loading">${err.message === 'quota' ? "Perenual's daily limit is used up; try again tomorrow." : "Couldn't load care tips."}</p>`;
+        if (token === openToken) guideBox.innerHTML = `<p class="loading">${err.message === 'quota' ? "Perenual's daily limit is used up; try again tomorrow."
+          : err.message === 'locked' ? "Care tips for this plant aren't included in Perenual's free plan." : "Couldn't load care tips."}</p>`;
       });
     };
     if (isSaved(`/species-care-guide-list?species_id=${id}`)) showTips();
@@ -378,6 +382,14 @@ async function openPlant(id, known = {}) {
     }
   } catch (err) {
     if (token !== openToken) return;
+    if (err.message === 'locked') {  // not on the free plan: show what the search list already told us
+      const facts = [['Cycle', known.cycle], ['Watering', waterWords(known.watering)], ['Light', (known.sunlight || []).map(lightWords).join(', ')]].filter(([, v]) => v);
+      detailBody.querySelector('.more-info').innerHTML = `${facts.length ? `<dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
+        <p class="loading">Full details and care tips for this plant aren't included in Perenual's free plan.</p>`;
+      const slot = detailBody.querySelector('.photo-slot');
+      if (slot && known.sci) fillPhoto(slot, known.sci);
+      return;
+    }
     detailBody.querySelector('.more-info').innerHTML = `<p>${err.message === 'quota'
       ? "Perenual's daily limit is used up. Try this plant again tomorrow." : "Couldn't load this plant's details. Try again."}</p>`;
   }
